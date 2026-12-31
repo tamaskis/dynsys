@@ -1,17 +1,17 @@
 [package]
 name = "dynsys"
-version = "0.1.1"
+version = "0.1.2"
 authors = ["Tamas Kis"]
 edition = "2024"
 rust-version = "1.90"
 description = "Modeling, control, and estimation of dynamic systems."
-keywords = ["control", "state-space", "estimation", "transfer-function", "dynamics"]
-categories = ["mathematics", "science"]
 documentation = "https://docs.rs/dynsys"
 repository = "https://github.com/tamaskis/dynsys"
 license = "MIT OR Apache-2.0"
+keywords = ["control", "state-space", "estimation", "transfer-function", "dynamics"]
+categories = ["mathematics", "science"]
 
-exclude = [".cargo/", ".gitignore", ".github/", ".vscode/", "book/"]
+exclude = [".gitignore", ".github/", ".vscode/", "Cargo.lock", "book/"]
 
 [package.metadata.docs.rs]
 all-features = true
