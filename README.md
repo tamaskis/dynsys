@@ -5,7 +5,7 @@
 [<img alt="docs.rs" src="https://img.shields.io/badge/docs.rs-dynsys-66c2a5?style=for-the-badge&labelColor=555555&logo=docs.rs" height="20">](https://docs.rs/dynsys)
 [<img alt="mdbook" src="https://img.shields.io/badge/mdbook-ffd92f?style=for-the-badge&labelColor=555555&logo=bookstack" height="20">](https://tamaskis.github.io/dynsys/)
 
-State space systems, transfer functions, and Kalman filters.
+Modeling, control, and estimation of dynamic systems.
 
 ## Documentation
 
