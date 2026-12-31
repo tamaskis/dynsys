@@ -1,11 +1,11 @@
 [package]
 name = "dynsys"
-version = "0.1.0"
+version = "0.1.1"
 authors = ["Tamas Kis"]
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.90"
 description = "Modeling, control, and estimation of dynamic systems."
-keywords = ["control", "state-space", "kalman", "transfer-function", "dynamics"]
+keywords = ["control", "state-space", "estimation", "transfer-function", "dynamics"]
 categories = ["mathematics", "science"]
 documentation = "https://docs.rs/dynsys"
 repository = "https://github.com/tamaskis/dynsys"
@@ -15,8 +15,12 @@ exclude = [".cargo/", ".gitignore", ".github/", ".vscode/", "book/"]
 
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = [ "--html-in-header", "src/docs-header.html" ]
 
 [dependencies]
+faer = { version = "0.24.4", default-features = false, features = ["std", "linalg"] }
+linalg-traits = "0.24.0"
+num-complex = "0.4.6"
 
 [dev-dependencies]
+numdiff = "0.14.0"
+numtest = "0.9.0"
