@@ -2,7 +2,7 @@
 authors = ["Tamas Kis"]
 language = "en"
 src = "src"
-title = "todo-crate-name"
+title = "dynsys"
 
 # Automatically generates table of contents using a `<!-- toc -->` marker.
 #   --> Note: requires `cargo install mdbook-toc`.
