@@ -1,0 +1,22 @@
+[package]
+name = "todo-crate-name"
+version = "0.1.0"
+authors = ["Tamas Kis"]
+edition = "2024"
+rust-version = "1.85"
+description = "TODO_DESCRIPTION"
+keywords = ["TODO_KEYWORD"]
+categories = ["TODO_CATEGORY"]
+documentation = "https://docs.rs/TODO_CRATE_NAME_WITH_DASHES"
+repository = "https://github.com/tamaskis/TODO_REPO"
+license = "MIT OR Apache-2.0"
+
+exclude = [".cargo/", ".gitignore", ".github/", ".vscode/", "book/"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = [ "--html-in-header", "src/docs-header.html" ]
+
+[dependencies]
+
+[dev-dependencies]
