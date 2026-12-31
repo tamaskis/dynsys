@@ -5,7 +5,7 @@
 //! [docs-rs]: https://img.shields.io/badge/docs.rs-66c2a5?style=for-the-badge&labelColor=555555&logo=docs.rs
 //! [mdbook]: https://img.shields.io/badge/mdbook-ffd92f?style=for-the-badge&labelColor=555555&logo=bookstack
 //!
-//! State space systems, transfer functions, and Kalman filters.
+//! Modeling, control, and estimation of dynamic systems.
 
 // Linter setup.
 #![warn(missing_docs, clippy::all, clippy::pedantic, clippy::cargo)]
