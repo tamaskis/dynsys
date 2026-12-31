@@ -1,4 +1,4 @@
-use crate::polynomial::polynomial::Polynomial;
+use crate::transfer_function::polynomial::polynomial::Polynomial;
 use std::ops::{Add, Mul, Neg, Sub};
 
 /// Add two polynomials.
@@ -12,15 +12,20 @@ use std::ops::{Add, Mul, Neg, Sub};
 ///
 /// Sum, `p(x) + q(x)`.
 fn add(p: &Polynomial, q: &Polynomial) -> Polynomial {
+    // Order the polynomials by their number of coefficients.
     let (long, short) = if p.coeffs().len() >= q.coeffs().len() {
         (p, q)
     } else {
         (q, p)
     };
+
+    // Add the coefficients of the shorter polynomial to those of the longer one.
     let mut coeffs = long.coeffs().to_vec();
     for (a, &b) in coeffs.iter_mut().zip(short.coeffs()) {
         *a += b;
     }
+
+    // Return the result.
     Polynomial::from_vec(coeffs)
 }
 
@@ -49,100 +54,41 @@ fn sub(p: &Polynomial, q: &Polynomial) -> Polynomial {
 ///
 /// Product, `p(x) * q(x)`.
 fn mul(p: &Polynomial, q: &Polynomial) -> Polynomial {
+    // The number of coefficients below is only valid for nonzero polynomials.
     if p.is_zero() || q.is_zero() {
         return Polynomial::zero();
     }
+
+    // The coefficient of xᵏ is the sum of aᵢbⱼ over all i + j = k.
     let mut coeffs = vec![0.0; p.coeffs().len() + q.coeffs().len() - 1];
     for (i, &a) in p.coeffs().iter().enumerate() {
         for (c, &b) in coeffs[i..].iter_mut().zip(q.coeffs()) {
             *c += a * b;
         }
     }
+
+    // Return the result.
     Polynomial::from_vec(coeffs)
 }
 
-/// Implement a binary operator between polynomials for all combinations of owned and borrowed
-/// operands.
+/// Multiply a polynomial by a scalar.
 ///
 /// # Arguments
 ///
-/// * `$trait` - Operator trait to implement (e.g. `Add`).
-/// * `$method` - Name of the trait's method (e.g. `add`). A function with the same name that takes
-///   both polynomials by reference must be in scope, since it is used to perform the operation.
-macro_rules! impl_binary_operator {
-    ($trait:ident, $method:ident) => {
-        impl $trait<&Polynomial> for &Polynomial {
-            type Output = Polynomial;
-            fn $method(self, rhs: &Polynomial) -> Polynomial {
-                $method(self, rhs)
-            }
-        }
-        impl $trait<Polynomial> for &Polynomial {
-            type Output = Polynomial;
-            fn $method(self, rhs: Polynomial) -> Polynomial {
-                $method(self, &rhs)
-            }
-        }
-        impl $trait<&Polynomial> for Polynomial {
-            type Output = Polynomial;
-            fn $method(self, rhs: &Polynomial) -> Polynomial {
-                $method(&self, rhs)
-            }
-        }
-        impl $trait<Polynomial> for Polynomial {
-            type Output = Polynomial;
-            fn $method(self, rhs: Polynomial) -> Polynomial {
-                $method(&self, &rhs)
-            }
-        }
-    };
+/// * `p` - Polynomial, `p(x)`.
+/// * `k` - Scalar.
+///
+/// # Returns
+///
+/// Scaled polynomial, `k * p(x)`.
+fn scale(p: &Polynomial, k: f64) -> Polynomial {
+    Polynomial::from_vec(p.coeffs().iter().map(|&c| c * k).collect())
 }
 
-impl_binary_operator!(Add, add);
-impl_binary_operator!(Sub, sub);
-impl_binary_operator!(Mul, mul);
-
-// Polynomial * scalar.
-impl Mul<f64> for &Polynomial {
-    type Output = Polynomial;
-    fn mul(self, rhs: f64) -> Polynomial {
-        Polynomial::from_vec(self.coeffs().iter().map(|&c| c * rhs).collect())
-    }
-}
-impl Mul<f64> for Polynomial {
-    type Output = Polynomial;
-    fn mul(self, rhs: f64) -> Polynomial {
-        &self * rhs
-    }
-}
-
-// Scalar * polynomial.
-impl Mul<&Polynomial> for f64 {
-    type Output = Polynomial;
-    fn mul(self, rhs: &Polynomial) -> Polynomial {
-        rhs * self
-    }
-}
-impl Mul<Polynomial> for f64 {
-    type Output = Polynomial;
-    fn mul(self, rhs: Polynomial) -> Polynomial {
-        &rhs * self
-    }
-}
-
-// -Polynomial.
-impl Neg for &Polynomial {
-    type Output = Polynomial;
-    fn neg(self) -> Polynomial {
-        Polynomial::from_vec(self.coeffs().iter().map(|&c| -c).collect())
-    }
-}
-impl Neg for Polynomial {
-    type Output = Polynomial;
-    fn neg(self) -> Polynomial {
-        -&self
-    }
-}
+impl_binary_operator!(Polynomial, Add, add);
+impl_binary_operator!(Polynomial, Sub, sub);
+impl_binary_operator!(Polynomial, Mul, mul);
+impl_scalar_operators!(Polynomial, scale);
 
 #[cfg(test)]
 mod tests {

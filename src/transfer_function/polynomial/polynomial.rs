@@ -1,5 +1,5 @@
 use linalg_traits::RealField;
-use num_complex::Complex;
+use num_complex::Complex64;
 
 /// Univariate polynomial with real coefficients.
 ///
@@ -23,9 +23,14 @@ use num_complex::Complex;
 ///
 /// All of these accept polynomials either by value or by reference.
 ///
+/// Polynomials can also be printed using `{}`, or `{:.3}` to round each coefficient to three
+/// decimals.
+///
 /// # Example
 ///
 /// ```
+/// use numtest::*;
+///
 /// use dynsys::Polynomial;
 ///
 /// // p(x) = x² + 3x + 2
@@ -34,8 +39,9 @@ use num_complex::Complex;
 /// // q(x) = x + 1
 /// let q = Polynomial::from_descending(&[1.0, 1.0]);
 ///
+/// // Get the degree.
 /// assert_eq!(p.degree(), Some(2));
-/// assert_eq!(p.eval(2.0), 12.0);
+/// assert_equal_to_decimal!(p.eval(2.0), 12.0, 15);
 /// assert_eq!(&p + &q, Polynomial::from_descending(&[1.0, 4.0, 3.0]));
 /// assert_eq!(p.div_rem(&q).0, Polynomial::from_descending(&[1.0, 2.0]));
 /// ```
@@ -55,11 +61,23 @@ impl Polynomial {
     /// # Returns
     ///
     /// Polynomial with any zero coefficients of the highest powers removed.
-    pub(super) fn from_vec(mut coeffs: Vec<f64>) -> Self {
+    pub(crate) fn from_vec(mut coeffs: Vec<f64>) -> Self {
+        // Remove the zero coefficients of the highest powers.
         while coeffs.last().is_some_and(|c| *c == 0.0) {
             coeffs.pop();
         }
+
+        // Return the result.
         Self { coeffs }
+    }
+
+    /// Take the magnitude of each coefficient.
+    ///
+    /// # Returns
+    ///
+    /// Polynomial with the coefficients `(|a₀|, |a₁|, ..., |aₙ|)`.
+    pub(crate) fn abs_coeffs(&self) -> Self {
+        Self::from_vec(self.coeffs.iter().copied().map(f64::abs).collect())
     }
 
     /// Construct a polynomial from its coefficients in ascending order (constant term first).
@@ -75,11 +93,15 @@ impl Polynomial {
     /// # Example
     ///
     /// ```
+    /// use numtest::*;
+    ///
     /// use dynsys::Polynomial;
     ///
     /// // p(x) = 2 + 3x + x²
     /// let p = Polynomial::from_ascending(&[2.0, 3.0, 1.0]);
-    /// assert_eq!(p.eval(2.0), 12.0);
+    ///
+    /// // p(2) = 2² + 3(2) + 2 = 12
+    /// assert_equal_to_decimal!(p.eval(2.0), 12.0, 15);
     /// ```
     #[must_use]
     pub fn from_ascending(coeffs: &[f64]) -> Self {
@@ -101,11 +123,15 @@ impl Polynomial {
     /// # Example
     ///
     /// ```
+    /// use numtest::*;
+    ///
     /// use dynsys::Polynomial;
     ///
     /// // p(x) = x² + 3x + 2
     /// let p = Polynomial::from_descending(&[1.0, 3.0, 2.0]);
-    /// assert_eq!(p.eval(2.0), 12.0);
+    ///
+    /// // p(2) = 2² + 3(2) + 2 = 12
+    /// assert_equal_to_decimal!(p.eval(2.0), 12.0, 15);
     /// ```
     #[must_use]
     pub fn from_descending(coeffs: &[f64]) -> Self {
@@ -129,6 +155,8 @@ impl Polynomial {
     /// use dynsys::Polynomial;
     ///
     /// let p = Polynomial::from_roots(&[-1.0, -2.0]);
+    ///
+    /// // (x + 1)(x + 2) = x² + 3x + 2
     /// assert_eq!(p, Polynomial::from_descending(&[1.0, 3.0, 2.0]));
     /// ```
     #[must_use]
@@ -147,6 +175,20 @@ impl Polynomial {
     /// # Returns
     ///
     /// Constant polynomial, `p(x) = a₀`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use numtest::*;
+    ///
+    /// use dynsys::Polynomial;
+    ///
+    /// // p(x) = 3
+    /// let p = Polynomial::constant(3.0);
+    ///
+    /// // Evaluate the polynomial at x = 2.
+    /// assert_equal_to_decimal!(p.eval(2.0), 3.0, 15);
+    /// ```
     #[must_use]
     pub fn constant(value: f64) -> Self {
         Self::from_vec(vec![value])
@@ -157,6 +199,18 @@ impl Polynomial {
     /// # Returns
     ///
     /// Zero polynomial, `p(x) = 0`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use dynsys::Polynomial;
+    ///
+    /// // p(x) = 0
+    /// let p = Polynomial::zero();
+    ///
+    /// // Check whether the polynomial is zero.
+    /// assert!(p.is_zero());
+    /// ```
     #[must_use]
     pub fn zero() -> Self {
         Self { coeffs: Vec::new() }
@@ -167,6 +221,20 @@ impl Polynomial {
     /// # Returns
     ///
     /// Constant polynomial, `p(x) = 1`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use numtest::*;
+    ///
+    /// use dynsys::Polynomial;
+    ///
+    /// // p(x) = 1
+    /// let p = Polynomial::one();
+    ///
+    /// // Evaluate the polynomial at x = 2.
+    /// assert_equal_to_decimal!(p.eval(2.0), 1.0, 15);
+    /// ```
     #[must_use]
     pub fn one() -> Self {
         Self::constant(1.0)
@@ -178,6 +246,18 @@ impl Polynomial {
     ///
     /// Coefficients in ascending order, `(a₀, a₁, ..., aₙ)`. This is empty for the zero
     /// polynomial.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use dynsys::Polynomial;
+    ///
+    /// // p(x) = 2x² + 6x + 5
+    /// let p = Polynomial::from_descending(&[2.0, 6.0, 5.0]);
+    ///
+    /// // The constant term is first.
+    /// assert_eq!(p.coeffs(), [5.0, 6.0, 2.0]);
+    /// ```
     #[must_use]
     pub fn coeffs(&self) -> &[f64] {
         &self.coeffs
@@ -188,6 +268,19 @@ impl Polynomial {
     /// # Returns
     ///
     /// Degree, `n`, or [`None`] for the zero polynomial (which has no well-defined degree).
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use dynsys::Polynomial;
+    ///
+    /// // p(x) = 2x² + 6x + 5
+    /// let p = Polynomial::from_descending(&[2.0, 6.0, 5.0]);
+    ///
+    /// // The zero polynomial has no degree.
+    /// assert_eq!(p.degree(), Some(2));
+    /// assert_eq!(Polynomial::zero().degree(), None);
+    /// ```
     #[must_use]
     pub fn degree(&self) -> Option<usize> {
         self.coeffs.len().checked_sub(1)
@@ -198,6 +291,19 @@ impl Polynomial {
     /// # Returns
     ///
     /// Coefficient of the highest power, `aₙ`, or [`None`] for the zero polynomial.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use dynsys::Polynomial;
+    ///
+    /// // p(x) = 2x² + 6x + 5
+    /// let p = Polynomial::from_descending(&[2.0, 6.0, 5.0]);
+    ///
+    /// // The zero polynomial has no leading coefficient.
+    /// assert_eq!(p.leading_coeff(), Some(2.0));
+    /// assert_eq!(Polynomial::zero().leading_coeff(), None);
+    /// ```
     #[must_use]
     pub fn leading_coeff(&self) -> Option<f64> {
         self.coeffs.last().copied()
@@ -208,9 +314,28 @@ impl Polynomial {
     /// # Returns
     ///
     /// `true` if this is the zero polynomial, `false` otherwise.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use dynsys::Polynomial;
+    ///
+    /// // Coefficients that are exactly zero are removed.
+    /// assert!(Polynomial::from_descending(&[0.0, 0.0]).is_zero());
+    /// assert!(!Polynomial::one().is_zero());
+    /// ```
     #[must_use]
     pub fn is_zero(&self) -> bool {
         self.coeffs.is_empty()
+    }
+
+    /// Check whether all of the coefficients are finite.
+    ///
+    /// # Returns
+    ///
+    /// `true` if none of the coefficients are infinite or NaN, `false` otherwise.
+    pub(crate) fn is_finite(&self) -> bool {
+        self.coeffs.iter().copied().all(f64::is_finite)
     }
 
     /// Evaluate the polynomial at a real number using Horner's method.
@@ -218,6 +343,10 @@ impl Polynomial {
     /// This is generic over the type of `x` so that functions that evaluate polynomials can be
     /// differentiated using automatic differentiation (e.g. using the
     /// [`numdiff`](https://docs.rs/numdiff) crate).
+    ///
+    /// # Type Parameters
+    ///
+    /// * `T` - Scalar type. Must implement [`RealField`].
     ///
     /// # Arguments
     ///
@@ -230,20 +359,29 @@ impl Polynomial {
     /// # Example
     ///
     /// ```
-    /// use dynsys::Polynomial;
     /// use numdiff::Dual;
+    /// use numtest::*;
+    ///
+    /// use dynsys::Polynomial;
     ///
     /// // p(x) = x² + 3x + 2
     /// let p = Polynomial::from_descending(&[1.0, 3.0, 2.0]);
-    /// assert_eq!(p.eval(2.0), 12.0);
+    ///
+    /// // p(2) = 2² + 3(2) + 2 = 12
+    /// assert_equal_to_decimal!(p.eval(2.0), 12.0, 15);
     ///
     /// // Evaluate p(2) and p'(2) together.
     /// let result = p.eval(Dual::new(2.0, 1.0));
-    /// assert_eq!(result.get_real(), 12.0);
-    /// assert_eq!(result.get_dual(), 7.0);
+    ///
+    /// // The real part is p(2) and the dual part is p'(2).
+    /// assert_equal_to_decimal!(result.get_real(), 12.0, 15);
+    /// assert_equal_to_decimal!(result.get_dual(), 7.0, 15);
     /// ```
     #[must_use]
-    pub fn eval<T: RealField>(&self, x: T) -> T {
+    pub fn eval<T>(&self, x: T) -> T
+    where
+        T: RealField,
+    {
         self.coeffs
             .iter()
             .rev()
@@ -263,18 +401,47 @@ impl Polynomial {
     /// # Example
     ///
     /// ```
-    /// use dynsys::{Complex, Polynomial};
+    /// use dynsys::{Complex64, Polynomial};
     ///
     /// // p(x) = x² + 1 has a root at the imaginary unit.
     /// let p = Polynomial::from_descending(&[1.0, 0.0, 1.0]);
-    /// assert_eq!(p.eval_complex(Complex::new(0.0, 1.0)), Complex::new(0.0, 0.0));
+    ///
+    /// // Evaluate the polynomial at i.
+    /// assert_eq!(p.eval_complex(Complex64::new(0.0, 1.0)), Complex64::new(0.0, 0.0));
     /// ```
     #[must_use]
-    pub fn eval_complex(&self, z: Complex<f64>) -> Complex<f64> {
+    pub fn eval_complex(&self, z: Complex64) -> Complex64 {
         self.coeffs
             .iter()
             .rev()
-            .fold(Complex::new(0.0, 0.0), |acc, &c| acc * z + c)
+            .fold(Complex64::new(0.0, 0.0), |acc, &c| acc * z + c)
+    }
+
+    /// Evaluate the polynomial divided by its highest power, given the reciprocal of the evaluation
+    /// point.
+    ///
+    /// Dividing `p(z)` by `zⁿ` gives a polynomial in `y = 1/z` with the coefficients in reverse
+    /// order,
+    ///
+    /// ```text
+    /// p(z) / zⁿ = aₙ + aₙ₋₁y + ... + a₀yⁿ
+    /// ```
+    ///
+    /// For large `|z|`, this approaches `aₙ`, whereas `p(z)` itself can overflow.
+    ///
+    /// # Arguments
+    ///
+    /// * `y` - Reciprocal of the evaluation point, `y = 1/z ∈ ℂ`.
+    ///
+    /// # Returns
+    ///
+    /// Scaled value of the polynomial, `p(z) / zⁿ ∈ ℂ`, where `n` is the degree. This is zero for
+    /// the zero polynomial.
+    pub(crate) fn eval_complex_reversed(&self, y: Complex64) -> Complex64 {
+        // Horner's method, starting from a₀ (which multiplies the highest power of y).
+        self.coeffs
+            .iter()
+            .fold(Complex64::new(0.0, 0.0), |acc, &c| acc * y + c)
     }
 
     /// Get the derivative.
@@ -289,16 +456,23 @@ impl Polynomial {
     /// use dynsys::Polynomial;
     ///
     /// let p = Polynomial::from_descending(&[1.0, 3.0, 2.0]);
+    ///
+    /// // p'(x) = 2x + 3
     /// assert_eq!(p.derivative(), Polynomial::from_descending(&[2.0, 3.0]));
     /// ```
     #[must_use]
     pub fn derivative(&self) -> Self {
+        // Power of x that the current coefficient multiplies.
         let mut power = 0.0;
+
+        // The derivative of aᵢxⁱ is iaᵢxⁱ⁻¹, so the constant term vanishes.
         let mut coeffs = Vec::with_capacity(self.coeffs.len().saturating_sub(1));
         for &c in self.coeffs.iter().skip(1) {
             power += 1.0;
             coeffs.push(power * c);
         }
+
+        // Return the result.
         Self::from_vec(coeffs)
     }
 
@@ -307,13 +481,30 @@ impl Polynomial {
     /// # Returns
     ///
     /// Monic polynomial, `p(x) / aₙ`. The zero polynomial is returned unchanged.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use dynsys::Polynomial;
+    ///
+    /// // p(x) = 2x² + 6x + 5
+    /// let p = Polynomial::from_descending(&[2.0, 6.0, 5.0]);
+    ///
+    /// // Divide by the leading coefficient to get x² + 3x + 2.5.
+    /// assert_eq!(p.to_monic(), Polynomial::from_descending(&[1.0, 3.0, 2.5]));
+    /// ```
     #[must_use]
     pub fn to_monic(&self) -> Self {
+        // The zero polynomial has no leading coefficient to divide by.
         let Some((&leading, rest)) = self.coeffs.split_last() else {
             return Self::zero();
         };
+
+        // Divide the other coefficients, and set the leading coefficient to exactly one.
         let mut coeffs: Vec<f64> = rest.iter().map(|&c| c / leading).collect();
         coeffs.push(1.0);
+
+        // Return the result.
         Self { coeffs }
     }
 
@@ -347,11 +538,14 @@ impl Polynomial {
     /// // x² + 3x + 5 = (x + 1)(x + 2) + 3
     /// let p = Polynomial::from_descending(&[1.0, 3.0, 5.0]);
     /// let (quotient, remainder) = p.div_rem(&Polynomial::from_descending(&[1.0, 1.0]));
+    ///
+    /// // The quotient is x + 2 and the remainder is 3.
     /// assert_eq!(quotient, Polynomial::from_descending(&[1.0, 2.0]));
     /// assert_eq!(remainder, Polynomial::constant(3.0));
     /// ```
     #[must_use]
     pub fn div_rem(&self, divisor: &Self) -> (Self, Self) {
+        // Separate the leading coefficient of the divisor from the others.
         let Some((&leading, divisor_rest)) = divisor.coeffs.split_last() else {
             panic!("Cannot divide by the zero polynomial.");
         };
@@ -375,6 +569,7 @@ impl Polynomial {
         // The higher powers of the remainder are zero by construction.
         remainder.truncate(n_rest);
 
+        // Return the result.
         (Self::from_vec(quotient), Self::from_vec(remainder))
     }
 }
@@ -414,7 +609,7 @@ mod tests {
             assert_eq!(p.coeffs(), [0.0; 0]);
             assert_eq!(p.degree(), None);
             assert_eq!(p.leading_coeff(), None);
-            assert_eq!(p.eval(3.0), 0.0);
+            assert_equal_to_decimal!(p.eval(3.0), 0.0, 15);
             assert_eq!(p.derivative(), Polynomial::zero());
             assert_eq!(p.to_monic(), Polynomial::zero());
         }
@@ -432,8 +627,28 @@ mod tests {
     #[test]
     fn test_eval() {
         let p = Polynomial::from_descending(&[2.0, -6.0, 2.0, -1.0]);
-        assert_eq!(p.eval(3.0), 5.0);
-        assert_eq!(p.eval(0.0), -1.0);
+        assert_equal_to_decimal!(p.eval(3.0), 5.0, 15);
+        assert_equal_to_decimal!(p.eval(0.0), -1.0, 15);
+    }
+
+    #[test]
+    fn test_eval_complex_reversed() {
+        // p(z) = 2z² + 3z + 4 at z = 2i is -4 + 6i, and dividing by z² = -4 gives 1 - 1.5i.
+        let p = Polynomial::from_descending(&[2.0, 3.0, 4.0]);
+        assert_eq!(
+            p.eval_complex_reversed(Complex64::new(0.0, -0.5)),
+            Complex64::new(1.0, -1.5)
+        );
+
+        // Only the leading coefficient is left as z → ∞.
+        assert_eq!(
+            p.eval_complex_reversed(Complex64::ZERO),
+            Complex64::new(2.0, 0.0)
+        );
+        assert_eq!(
+            Polynomial::zero().eval_complex_reversed(Complex64::ONE),
+            Complex64::ZERO
+        );
     }
 
     #[test]
@@ -441,8 +656,8 @@ mod tests {
         // (1 + 2i)² + 3(1 + 2i) + 2 = 2 + 10i
         let p = Polynomial::from_descending(&[1.0, 3.0, 2.0]);
         assert_eq!(
-            p.eval_complex(Complex::new(1.0, 2.0)),
-            Complex::new(2.0, 10.0)
+            p.eval_complex(Complex64::new(1.0, 2.0)),
+            Complex64::new(2.0, 10.0)
         );
     }
 
