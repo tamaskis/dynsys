@@ -10,9 +10,12 @@
 // Linter setup.
 #![warn(missing_docs, clippy::all, clippy::pedantic, clippy::cargo)]
 #![deny(rustdoc::broken_intra_doc_links)]
+#![allow(clippy::multiple_crate_versions)]
 
 // Module declarations.
-mod module;
+mod polynomial;
 
 // Re-exports.
-pub use crate::module::example_function;
+pub use crate::polynomial::polynomial::Polynomial;
+pub use crate::polynomial::roots::RootsError;
+pub use num_complex::Complex;
