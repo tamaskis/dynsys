@@ -10,7 +10,7 @@ use num_complex::Complex64;
 /// # Returns
 ///
 /// Product, `x * 2ⁿ`. This is exact unless it overflows or underflows.
-pub(super) fn mul_exp2(mut x: f64, mut exponent: i32) -> f64 {
+pub(crate) fn mul_exp2(mut x: f64, mut exponent: i32) -> f64 {
     /// Largest exponent (in magnitude) to apply at once.
     const MAX_STEP: i32 = 1000;
 
@@ -35,7 +35,7 @@ pub(super) fn mul_exp2(mut x: f64, mut exponent: i32) -> f64 {
 /// # Returns
 ///
 /// Product, `z * 2ⁿ`. This is exact unless it overflows or underflows.
-pub(super) fn mul_exp2_complex(z: Complex64, exponent: i32) -> Complex64 {
+pub(crate) fn mul_exp2_complex(z: Complex64, exponent: i32) -> Complex64 {
     Complex64::new(mul_exp2(z.re, exponent), mul_exp2(z.im, exponent))
 }
 

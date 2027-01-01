@@ -1,18 +1,18 @@
-use crate::transfer_function::divide::divide;
-use crate::transfer_function::mul_exp2::mul_exp2_complex;
-use crate::transfer_function::rescale::rescale;
+use crate::transfer_function::numerics::divide::divide;
+use crate::transfer_function::numerics::mul_exp2::mul_exp2_complex;
+use crate::transfer_function::numerics::rescale::rescale;
 use num_complex::Complex64;
 use std::ops::{Add, Div, Mul};
 
 /// Complex number, `m * 2ᵏ`, whose exponent is kept separate so that long products cannot overflow
 /// or underflow.
 #[derive(Clone, Copy)]
-pub(super) struct ScaledComplex {
+pub(crate) struct ScaledComplex {
     /// Mantissa, `m`.
-    pub(super) mantissa: Complex64,
+    pub(crate) mantissa: Complex64,
 
     /// Exponent, `k`.
-    pub(super) exponent: i32,
+    pub(crate) exponent: i32,
 }
 
 impl ScaledComplex {
@@ -25,7 +25,7 @@ impl ScaledComplex {
     /// # Returns
     ///
     /// Scaled number. The exponent is 0 unless the magnitude of `z` is extreme (see [`rescale`]).
-    pub(super) fn new(z: Complex64) -> Self {
+    pub(crate) fn new(z: Complex64) -> Self {
         let (mantissa, exponent) = rescale(z);
         Self { mantissa, exponent }
     }
@@ -39,7 +39,7 @@ impl ScaledComplex {
     /// # Returns
     ///
     /// Quotient, `m * 2ᵏ / 2ⁿ`.
-    pub(super) fn relative_to(self, exponent: i32) -> Complex64 {
+    pub(crate) fn relative_to(self, exponent: i32) -> Complex64 {
         mul_exp2_complex(self.mantissa, self.exponent - exponent)
     }
 }

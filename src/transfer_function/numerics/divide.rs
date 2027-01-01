@@ -20,13 +20,13 @@ use num_complex::Complex64;
 ///
 /// * \[1\] R. L. Smith, "Algorithm 116: Complex division", Communications of the ACM, 1962.
 #[inline]
-pub(super) fn divide(num: Complex64, den: Complex64) -> Complex64 {
+pub(crate) fn divide(num: Complex64, den: Complex64) -> Complex64 {
     /// Largest magnitude of the components for which the sums below cannot overflow.
     const MAX_COMPONENT: f64 = f64::MAX / 4.0;
 
     // Scale both operands down if they are close to overflowing. This does not change the quotient.
-    //
-    // Note: This is only done if needed, because it can make much smaller components underflow.
+    //  --> Note: This is only done if needed, because it can make much smaller components
+    //      underflow.
     let is_large = |z: Complex64| z.re.abs().max(z.im.abs()) > MAX_COMPONENT;
     let (num, den) = if is_large(num) || is_large(den) {
         (num * 0.25, den * 0.25)

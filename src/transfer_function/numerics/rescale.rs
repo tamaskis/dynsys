@@ -1,5 +1,5 @@
-use crate::transfer_function::exponent_of::exponent_of;
-use crate::transfer_function::mul_exp2::mul_exp2_complex;
+use crate::transfer_function::numerics::exponent_of::exponent_of;
+use crate::transfer_function::numerics::mul_exp2::mul_exp2_complex;
 use num_complex::Complex64;
 
 /// Factor a power of two out of a complex number whose magnitude is extremely large or small.
@@ -18,7 +18,7 @@ use num_complex::Complex64;
 /// * `exponent` - Exponent of the factor, `k`. This is 0 if the magnitude is not extreme, or if `z`
 ///   is zero or not finite.
 #[inline]
-pub(super) fn rescale(z: Complex64) -> (Complex64, i32) {
+pub(crate) fn rescale(z: Complex64) -> (Complex64, i32) {
     // Magnitude of the largest component. Unlike the norm, this cannot overflow.
     let size = z.re.abs().max(z.im.abs());
 
@@ -43,7 +43,7 @@ pub(super) fn rescale(z: Complex64) -> (Complex64, i32) {
 ///
 /// Rescaled number and exponent (see [`rescale`]).
 #[inline]
-pub(super) fn rescale_real(x: f64) -> (f64, i32) {
+pub(crate) fn rescale_real(x: f64) -> (f64, i32) {
     let (mantissa, exponent) = rescale(Complex64::new(x, 0.0));
     (mantissa.re, exponent)
 }
@@ -51,7 +51,7 @@ pub(super) fn rescale_real(x: f64) -> (f64, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::transfer_function::mul_exp2::mul_exp2;
+    use crate::transfer_function::numerics::mul_exp2::mul_exp2;
 
     #[test]
     fn test_rescale() {

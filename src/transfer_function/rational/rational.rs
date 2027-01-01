@@ -1,22 +1,29 @@
-use crate::transfer_function::backend_core::BackendCore;
-use crate::transfer_function::bilinear::bilinear;
-use crate::transfer_function::divide::divide;
-use crate::transfer_function::exponent_of::exponent_of;
-use crate::transfer_function::frequency_factors::{FrequencyFactor, FrequencyFactors};
-use crate::transfer_function::mul_exp2::mul_exp2_complex;
+use crate::transfer_function::backend::backend_core::BackendCore;
+use crate::transfer_function::backend::token::Token;
+use crate::transfer_function::backend::transfer_function_backend::TransferFunctionBackend;
+use crate::transfer_function::c2d::substitute_rational::substitute_rational;
+use crate::transfer_function::c2d::substitution::Substitution;
+use crate::transfer_function::frequency_response::bilinear::bilinear;
+use crate::transfer_function::frequency_response::frequency_factors::{
+    FrequencyFactor, FrequencyFactors,
+};
+use crate::transfer_function::numerics::divide::divide;
+use crate::transfer_function::numerics::exponent_of::exponent_of;
+use crate::transfer_function::numerics::mul_exp2::mul_exp2_complex;
+use crate::transfer_function::numerics::scaled_coeffs::{
+    max_term_exponent, scaled_coeffs_descending,
+};
+use crate::transfer_function::numerics::scaled_complex::ScaledComplex;
+use crate::transfer_function::numerics::tracked_coeffs::is_rounding_noise;
+use crate::transfer_function::numerics::underflow::{checked_quotient, lowest_coeff};
 use crate::transfer_function::polynomial::display::format_polynomial;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
 use crate::transfer_function::rational::operations::{feedback, parallel, scale, series};
-use crate::transfer_function::scaled_coeffs::{max_term_exponent, scaled_coeffs_descending};
-use crate::transfer_function::scaled_complex::ScaledComplex;
 use crate::transfer_function::time_domain::TimeDomain;
-use crate::transfer_function::token::Token;
-use crate::transfer_function::tracked_coeffs::is_rounding_noise;
 use crate::transfer_function::transfer_function::TransferFunction;
-use crate::transfer_function::transfer_function_backend::TransferFunctionBackend;
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
-use crate::transfer_function::underflow::{checked_quotient, lowest_coeff};
+use crate::transfer_function::zpk::zpk::Zpk;
 use num_complex::Complex64;
 use std::cmp::Ordering;
 
@@ -59,13 +66,13 @@ const UNDERFLOW_THRESHOLD: f64 = f64::MIN_POSITIVE / f64::EPSILON;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rational {
     /// Numerator.
-    pub(super) num: Polynomial,
+    pub(crate) num: Polynomial,
 
     /// Denominator (always monic).
-    pub(super) den: Polynomial,
+    pub(crate) den: Polynomial,
 
     /// Time domain.
-    pub(super) time_domain: TimeDomain,
+    pub(crate) time_domain: TimeDomain,
 }
 
 impl Rational {
@@ -91,7 +98,7 @@ impl Rational {
     /// * [`TransferFunctionError::InvalidSampleTime`] if `time_domain` is discrete with a sample
     ///   time that is not positive and finite.
     #[allow(clippy::needless_pass_by_value)] // Avoids callers having to borrow temporaries.
-    pub(super) fn new(
+    pub(crate) fn new(
         num: Polynomial,
         den: Polynomial,
         time_domain: TimeDomain,
@@ -147,7 +154,7 @@ impl Rational {
     ///
     /// If any of the coefficients are not finite.
     ///
-    /// [`mark_lost_lowest_coeff`]: crate::transfer_function::underflow::mark_lost_lowest_coeff
+    /// [`mark_lost_lowest_coeff`]: crate::transfer_function::numerics::underflow::mark_lost_lowest_coeff
     pub(super) fn from_parts(num: Polynomial, den: Polynomial, time_domain: TimeDomain) -> Self {
         // Operations on finite coefficients can still overflow or underflow.
         assert!(
@@ -204,11 +211,11 @@ impl Rational {
 
         // Convert N(x) / xᵐ to N(x) / xⁿ by dividing by xⁿ⁻ᵐ if n > m, or multiplying by xᵐ⁻ⁿ if
         // m > n.
-        //
-        // Note: The factors are applied one at a time, and the exponent is factored out after each
-        // of them. Otherwise, the product could overflow or underflow even if dividing it by the
-        // denominator would bring it back into range. An overflow would also not simply give an
-        // infinite result, since multiplying complex numbers with infinite parts gives NaN.
+        //  --> Note: The factors are applied one at a time, and the exponent is factored out after
+        //      each of them. Otherwise, the product could overflow or underflow even if dividing it
+        //      by the denominator would bring it back into range. An overflow would also not simply
+        //      give an infinite result, since multiplying complex numbers with infinite parts gives
+        //      NaN.
         let x = ScaledComplex::new(x);
         for _ in num_len..den_len {
             num = num / x;
@@ -494,8 +501,8 @@ impl BackendCore for Rational {
 
     fn frequency_factors(&self, _: Token) -> FrequencyFactors {
         // Convert both to polynomials in w.
-        //
-        // Note: The factors of the polynomials are not known, so each of them is a single factor.
+        //  --> Note: The factors of the polynomials are not known, so each of them is a single
+        //      factor.
         match self.time_domain {
             TimeDomain::Continuous => FrequencyFactors {
                 num: vec![FrequencyFactor::from_accurate(self.num.clone())],
@@ -520,9 +527,8 @@ impl BackendCore for Rational {
 
     fn eval(&self, x: Complex64, _: Token) -> Complex64 {
         // At infinity, only the leading terms matter, and the denominator is monic.
-        //
-        // Note: This has to be handled separately, since multiplying complex numbers with infinite
-        // parts gives NaN.
+        //  --> Note: This has to be handled separately, since multiplying complex numbers with
+        //      infinite parts gives NaN.
         if x.is_infinite() {
             let limit = match (
                 self.num.leading_coeff(),
@@ -536,8 +542,7 @@ impl BackendCore for Rational {
         }
 
         // Evaluate the numerator and denominator.
-        //
-        // Note: At zero frequency, this has to detect poles in the same way as the DC gain.
+        //  --> Note: At zero frequency, this has to detect poles in the same way as the DC gain.
         let (mut num, mut den) = if x == Complex64::new(self.time_domain.dc_point(), 0.0) {
             let (num, den) = self.eval_dc();
             (Complex64::new(num, 0.0), Complex64::new(den, 0.0))
@@ -550,9 +555,8 @@ impl BackendCore for Rational {
 
         // For large |x|, N(x) and D(x) can overflow even if their ratio is finite, so divide both
         // by the same power of x.
-        //
-        // Note: This is only done if needed, because the rounding error in 1/x means that D(x)
-        // might no longer be exactly zero at a pole.
+        //  --> Note: This is only done if needed, because the rounding error in 1/x means that D(x)
+        //      might no longer be exactly zero at a pole.
         if !(num.is_finite() && den.is_finite()) && x.norm() > 1.0 {
             (num, den, exponent) = self.eval_scaled(x);
         }
@@ -584,6 +588,28 @@ impl BackendCore for Rational {
         // Note: Real division by zero gives ±∞, so poles do not have to be handled separately.
         let (num, den) = self.eval_dc();
         num / den
+    }
+
+    fn substitute(
+        &self,
+        substitution: &Substitution,
+        sample_time: f64,
+        _: Token,
+    ) -> Result<Self, TransferFunctionError> {
+        substitute_rational(self, substitution, sample_time)
+    }
+
+    fn to_zpk(&self, _: Token) -> Result<Zpk, TransferFunctionError> {
+        let g = TransferFunction {
+            backend: self.clone(),
+        };
+        Ok(g.to_zpk()
+            .map_err(TransferFunctionError::from_roots_error)?
+            .backend)
+    }
+
+    fn from_zpk(zpk: Zpk, _: Token) -> Result<Self, TransferFunctionError> {
+        Ok(TransferFunction { backend: zpk }.to_rational()?.backend)
     }
 
     fn feedback(&self, h: &Self, _: Token) -> Result<Self, TransferFunctionError> {
@@ -639,9 +665,8 @@ fn eval_mantissa(p: &Polynomial, x: Complex64) -> (Complex64, i32) {
     let y = mul_exp2_complex(x, -x_exponent);
 
     // Evaluate the polynomial in terms of y using Horner's method.
-    //
-    // Note: Scaling by powers of two is exact, so the value is still exactly zero at a root if it
-    // would be without scaling.
+    //  --> Note: Scaling by powers of two is exact, so the value is still exactly zero at a root if
+    //      it would be without scaling.
     let exponent = max_term_exponent(p.coeffs(), x_exponent);
     let mantissa = scaled_coeffs_descending(p.coeffs(), x_exponent, exponent)
         .fold(Complex64::ZERO, |acc, c| acc * y + c);

@@ -1,4 +1,4 @@
-use crate::transfer_function::backend_core::BackendCore;
+use crate::transfer_function::backend::backend_core::BackendCore;
 use std::fmt::Debug;
 
 /// Trait for the internal representation of a [`TransferFunction`](crate::TransferFunction).

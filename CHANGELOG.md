@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+1. Added the `c2d` function and the `TransferFunction::c2d` method for converting transfer functions from continuous to discrete time.
+1. Added `DiscretizationMethod`, which supports the forward Euler, backward Euler, Tustin (with optional prewarping), and zero-order hold methods.
+1. Added the `NotContinuous`, `InvalidPrewarpFrequency`, and `Improper` variants to `TransferFunctionError`. This is a breaking change for code that matches it exhaustively.
+
 ## 0.1.3
 
 1. Fixed `Zpk` addition duplicating shared poles that are in a different order.

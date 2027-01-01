@@ -1,5 +1,5 @@
-use crate::transfer_function::exponent_of::exponent_of;
-use crate::transfer_function::mul_exp2::mul_exp2;
+use crate::transfer_function::numerics::exponent_of::exponent_of;
+use crate::transfer_function::numerics::mul_exp2::mul_exp2;
 
 /// Compute the exponent of the largest term of a polynomial whose variable is scaled.
 ///
@@ -13,7 +13,7 @@ use crate::transfer_function::mul_exp2::mul_exp2;
 /// # Returns
 ///
 /// Exponent of the largest scaled coefficient, `cᵢ2ᵃⁱ`, or 0 if all of the coefficients are zero.
-pub(super) fn max_term_exponent(coeffs: &[f64], variable_exponent: i32) -> i32 {
+pub(crate) fn max_term_exponent(coeffs: &[f64], variable_exponent: i32) -> i32 {
     coeffs
         .iter()
         .zip(0..)
@@ -34,7 +34,7 @@ pub(super) fn max_term_exponent(coeffs: &[f64], variable_exponent: i32) -> i32 {
 /// # Returns
 ///
 /// Scaled coefficients, `cᵢ2ᵃⁱ / 2ᵏ`, in descending order.
-pub(super) fn scaled_coeffs_descending(
+pub(crate) fn scaled_coeffs_descending(
     coeffs: &[f64],
     variable_exponent: i32,
     exponent: i32,

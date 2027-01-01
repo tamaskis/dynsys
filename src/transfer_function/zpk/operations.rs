@@ -1,5 +1,5 @@
+use crate::transfer_function::numerics::underflow::{checked_product, checked_quotient};
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
-use crate::transfer_function::underflow::{checked_product, checked_quotient};
 use crate::transfer_function::zpk::solve_sum::{FactoredPolynomial, solve_sum};
 use crate::transfer_function::zpk::zpk::Zpk;
 use num_complex::Complex64;
@@ -60,9 +60,9 @@ pub(super) fn feedback(g: &Zpk, h: &Zpk) -> Result<Zpk, TransferFunctionError> {
     };
 
     // Normalize the gain, since the closed-loop denominator is not necessarily monic.
-    //
-    // Note: A large leading coefficient can make the gain underflow, in which case the closed loop
-    // would be zero everywhere. The checked quotient is NaN instead, which is reported as an error.
+    //  --> Note: A large leading coefficient can make the gain underflow, in which case the closed
+    //      loop would be zero everywhere. The checked quotient is NaN instead, which is reported as
+    //      an error.
     let gain = checked_quotient(g.gain, leading);
 
     // Return the result.
@@ -73,8 +73,8 @@ pub(super) fn feedback(g: &Zpk, h: &Zpk) -> Result<Zpk, TransferFunctionError> {
 ///
 /// # Arguments
 ///
-/// * `g` - First transfer function.
-/// * `h` - Second transfer function.
+/// * `g` - First transfer function, `G`.
+/// * `h` - Second transfer function, `H`.
 ///
 /// # Returns
 ///
@@ -118,8 +118,8 @@ pub(super) fn parallel(g: &Zpk, h: &Zpk) -> Zpk {
 
     // The poles are already known, so only the zeros have to be solved for. The sum has no zeros if
     // it is zero everywhere.
-    //
-    // Note: The operators cannot return an error, so a failure to solve for the zeros has to panic.
+    //  --> Note: The operators cannot return an error, so a failure to solve for the zeros has to
+    //      panic.
     solve_sum(&term(g, h), &term(h, g), g.time_domain)
         .map(Option::unwrap_or_default)
         .and_then(|(zeros, gain)| Zpk::from_solved(zeros, poles, gain, g.time_domain))
@@ -130,8 +130,8 @@ pub(super) fn parallel(g: &Zpk, h: &Zpk) -> Zpk {
 ///
 /// # Arguments
 ///
-/// * `g` - First transfer function.
-/// * `h` - Second transfer function.
+/// * `g` - First transfer function, `G`.
+/// * `h` - Second transfer function, `H`.
 ///
 /// # Returns
 ///
@@ -142,10 +142,9 @@ pub(super) fn parallel(g: &Zpk, h: &Zpk) -> Zpk {
 /// If the product has non-finite values, or if its gain underflows.
 pub(super) fn series(g: &Zpk, h: &Zpk) -> Zpk {
     // Combine the zeros and poles without cancelling matching ones.
-    //
-    // Note: If the product of two nonzero gains underflows, the result would be zero everywhere, even
-    // if the zeros and poles make up for the small gain. The checked product is NaN in that case, so
-    // that it is reported in the same way as an overflow.
+    //  --> Note: If the product of two nonzero gains underflows, the result would be zero
+    //      everywhere, even if the zeros and poles make up for the small gain. The checked product
+    //      is NaN in that case, so that it is reported in the same way as an overflow.
     Zpk::from_parts(
         concat(&g.zeros, &h.zeros),
         concat(&g.poles, &h.poles),
@@ -158,8 +157,8 @@ pub(super) fn series(g: &Zpk, h: &Zpk) -> Zpk {
 ///
 /// # Arguments
 ///
-/// * `g` - Transfer function.
-/// * `k` - Scalar.
+/// * `g` - Transfer function, `G`.
+/// * `k` - Scalar, `k`.
 ///
 /// # Returns
 ///
@@ -200,8 +199,7 @@ fn concat(a: &[Complex64], b: &[Complex64]) -> Vec<Complex64> {
 /// `true` if each root occurs the same number of times in both sets, `false` otherwise.
 fn has_same_roots(a: &[Complex64], b: &[Complex64]) -> bool {
     // Match each root in a with a root in b that has not been matched yet.
-    //
-    // Note: The roots are not sorted instead, since that would tell 0 and -0 apart.
+    //  --> Note: The roots are not sorted instead, since that would tell 0 and -0 apart.
     let mut unmatched = b.to_vec();
     a.len() == b.len()
         && a.iter().all(|root| {

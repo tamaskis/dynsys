@@ -13,7 +13,7 @@ use std::cmp::Ordering;
 /// # Returns
 ///
 /// Ordering of `a` relative to `b`.
-pub(super) fn compare_roots(a: &Complex64, b: &Complex64) -> Ordering {
+pub(crate) fn compare_roots(a: &Complex64, b: &Complex64) -> Ordering {
     a.re.total_cmp(&b.re).then(a.im.total_cmp(&b.im))
 }
 

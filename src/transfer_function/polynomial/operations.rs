@@ -76,7 +76,7 @@ fn mul(p: &Polynomial, q: &Polynomial) -> Polynomial {
 /// # Arguments
 ///
 /// * `p` - Polynomial, `p(x)`.
-/// * `k` - Scalar.
+/// * `k` - Scalar, `k`.
 ///
 /// # Returns
 ///

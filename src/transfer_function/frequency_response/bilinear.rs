@@ -1,6 +1,6 @@
-use crate::transfer_function::frequency_factors::FrequencyFactor;
+use crate::transfer_function::frequency_response::frequency_factors::FrequencyFactor;
+use crate::transfer_function::numerics::tracked_coeffs::TrackedCoeffs;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
-use crate::transfer_function::tracked_coeffs::TrackedCoeffs;
 
 /// Apply the bilinear transform `z = (1 + w) / (1 - w)` to a polynomial.
 ///
@@ -15,8 +15,8 @@ use crate::transfer_function::tracked_coeffs::TrackedCoeffs;
 ///
 /// Polynomial in `w`, `(1 - w)ⁿ * p((1 + w) / (1 - w))`, along with the scale of its errors.
 ///
-/// [`margins`]: crate::transfer_function::margins
-pub(super) fn bilinear(p: &Polynomial, order: usize) -> FrequencyFactor {
+/// [`margins`]: crate::transfer_function::frequency_response::margins
+pub(crate) fn bilinear(p: &Polynomial, order: usize) -> FrequencyFactor {
     // Coefficients of the transformed polynomial.
     let mut transformed = TrackedCoeffs::zeros(order + 1);
 

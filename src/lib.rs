@@ -27,12 +27,14 @@ mod transfer_function;
 
 // Re-exports.
 pub use crate::j::j;
+pub use crate::transfer_function::backend::transfer_function_backend::TransferFunctionBackend;
+pub use crate::transfer_function::c2d::c2d::c2d;
+pub use crate::transfer_function::c2d::discretization_method::DiscretizationMethod;
 pub use crate::transfer_function::polynomial::polynomial::Polynomial;
 pub use crate::transfer_function::polynomial::roots_error::RootsError;
 pub use crate::transfer_function::rational::rational::Rational;
 pub use crate::transfer_function::time_domain::TimeDomain;
 pub use crate::transfer_function::transfer_function::TransferFunction;
-pub use crate::transfer_function::transfer_function_backend::TransferFunctionBackend;
 pub use crate::transfer_function::transfer_function_error::TransferFunctionError;
 pub use crate::transfer_function::zpk::zpk::Zpk;
 pub use num_complex::{Complex, Complex64};
