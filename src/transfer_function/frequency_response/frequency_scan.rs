@@ -1,10 +1,10 @@
-use crate::transfer_function::compare_roots::compare_roots;
-use crate::transfer_function::frequency_factors::FrequencyFactors;
-use crate::transfer_function::frequency_sample::FrequencySample;
+use crate::transfer_function::backend::transfer_function_backend::TransferFunctionBackend;
+use crate::transfer_function::frequency_response::frequency_factors::FrequencyFactors;
+use crate::transfer_function::frequency_response::frequency_sample::FrequencySample;
+use crate::transfer_function::numerics::compare_roots::compare_roots;
 use crate::transfer_function::polynomial::roots_error::RootsError;
 use crate::transfer_function::time_domain::TimeDomain;
 use crate::transfer_function::transfer_function::TransferFunction;
-use crate::transfer_function::transfer_function_backend::TransferFunctionBackend;
 use num_complex::Complex64;
 use std::f64::consts::{FRAC_PI_4, PI};
 
@@ -146,7 +146,7 @@ impl<'a> FrequencyScan<'a> {
     ///
     /// # Arguments
     ///
-    /// * `g` - Transfer function.
+    /// * `g` - Transfer function, `G`.
     /// * `factors` - Factors of its frequency response.
     ///
     /// # Returns
@@ -158,9 +158,8 @@ impl<'a> FrequencyScan<'a> {
     {
         // The zeros and poles only determine where to sample, so it is not an error if they cannot
         // be computed. However, the scan can then miss crossovers unless there are accurate hints.
-        //
-        // Note: The zeros are undefined if the transfer function is zero everywhere, but it also
-        // does not have any crossovers.
+        //  --> Note: The zeros are undefined if the transfer function is zero everywhere, but it
+        //      also does not have any crossovers.
         let (zeros, poles) = (g.zeros(), g.poles());
         let has_all_roots =
             matches!(zeros, Ok(_) | Err(RootsError::ZeroPolynomial)) && poles.is_ok();
@@ -247,9 +246,8 @@ impl<'a> FrequencyScan<'a> {
 
                 // The residual could touch zero here. The hints do not always tell, since the
                 // expanded polynomials are inaccurate for high orders.
-                //
-                // Note: Unlike a hint, this is the actual minimum, so the tolerance only has to
-                // account for rounding errors.
+                //  --> Note: Unlike a hint, this is the actual minimum, so the tolerance only has
+                //      to account for rounding errors.
                 Some(LocalMinimum::Closest(closest)) => touching.push((closest.nu, NEGLIGIBLE_TOL)),
                 None => {}
             }

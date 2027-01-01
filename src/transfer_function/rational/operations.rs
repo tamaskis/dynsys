@@ -1,8 +1,8 @@
+use crate::transfer_function::numerics::tracked_coeffs::TrackedCoeffs;
+use crate::transfer_function::numerics::underflow::mark_lost_lowest_coeff;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::rational::rational::Rational;
-use crate::transfer_function::tracked_coeffs::TrackedCoeffs;
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
-use crate::transfer_function::underflow::mark_lost_lowest_coeff;
 
 /// Connect a transfer function in a negative feedback loop around another one.
 ///
@@ -35,8 +35,8 @@ pub(super) fn feedback(g: &Rational, h: &Rational) -> Result<Rational, TransferF
 ///
 /// # Arguments
 ///
-/// * `g` - First transfer function.
-/// * `h` - Second transfer function.
+/// * `g` - First transfer function, `G`.
+/// * `h` - Second transfer function, `H`.
 ///
 /// # Returns
 ///
@@ -65,8 +65,8 @@ pub(super) fn parallel(g: &Rational, h: &Rational) -> Rational {
 ///
 /// # Arguments
 ///
-/// * `g` - First transfer function.
-/// * `h` - Second transfer function.
+/// * `g` - First transfer function, `G`.
+/// * `h` - Second transfer function, `H`.
 ///
 /// # Returns
 ///
@@ -89,8 +89,8 @@ pub(super) fn series(g: &Rational, h: &Rational) -> Rational {
 ///
 /// # Arguments
 ///
-/// * `g` - Transfer function.
-/// * `k` - Scalar.
+/// * `g` - Transfer function, `G`.
+/// * `k` - Scalar, `k`.
 ///
 /// # Returns
 ///
@@ -175,7 +175,7 @@ mod tests {
     ///
     /// # Arguments
     ///
-    /// * `sample_time` - Sample time \[s\].
+    /// * `sample_time` - Sample time, `T` \[s\].
     ///
     /// # Returns
     ///

@@ -1,11 +1,11 @@
-use crate::transfer_function::mul_exp2::mul_exp2;
+use crate::transfer_function::numerics::mul_exp2::mul_exp2;
+use crate::transfer_function::numerics::rescale::rescale_real;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
-use crate::transfer_function::rescale::rescale_real;
 use num_complex::Complex64;
 
 /// Number whose exponent is stored separately, `mantissa * 2ᵏ`, so that it cannot overflow or
 /// underflow.
-pub(super) type Term = (f64, i32);
+pub(crate) type Term = (f64, i32);
 
 /// Check whether a value that was computed in floating-point arithmetic was lost to underflow.
 ///
@@ -22,7 +22,7 @@ pub(super) type Term = (f64, i32);
 /// `true` if the error of `actual` is too large to be explained by rounding errors, `false`
 /// otherwise. This is always `false` if `actual` is not finite, or if the terms cancel each other
 /// to within rounding errors. A subnormal value is not considered lost if it is still accurate.
-pub(super) fn is_lost_to_underflow(actual: f64, terms: &[Term]) -> bool {
+pub(crate) fn is_lost_to_underflow(actual: f64, terms: &[Term]) -> bool {
     /// Largest relative error of the value that can be explained by rounding errors.
     const MAX_ERROR: f64 = 1e-10;
 
@@ -56,7 +56,7 @@ pub(super) fn is_lost_to_underflow(actual: f64, terms: &[Term]) -> bool {
 ///
 /// Product, `a * b`, or NaN if it is lost to underflow. This way, an underflow is reported in the
 /// same way as an overflow by anything that checks whether the result is finite.
-pub(super) fn checked_product(a: f64, b: f64) -> f64 {
+pub(crate) fn checked_product(a: f64, b: f64) -> f64 {
     let product = a * b;
     if is_lost_to_underflow(product, &[product_term(a, b)]) {
         f64::NAN
@@ -74,7 +74,7 @@ pub(super) fn checked_product(a: f64, b: f64) -> f64 {
 /// # Returns
 ///
 /// Squared magnitude, `|z|²`, or NaN if it is lost to underflow.
-pub(super) fn checked_norm_sqr(z: Complex64) -> f64 {
+pub(crate) fn checked_norm_sqr(z: Complex64) -> f64 {
     let norm = z.norm();
     if checked_product(norm, norm).is_nan() {
         f64::NAN
@@ -93,7 +93,7 @@ pub(super) fn checked_norm_sqr(z: Complex64) -> f64 {
 /// # Returns
 ///
 /// Quotient, `a / b`, or NaN if it is lost to underflow (see [`checked_product`]).
-pub(super) fn checked_quotient(a: f64, b: f64) -> f64 {
+pub(crate) fn checked_quotient(a: f64, b: f64) -> f64 {
     // Quotient with its exponent kept separate.
     let ((a_mantissa, a_exponent), (b_mantissa, b_exponent)) = (rescale_real(a), rescale_real(b));
     let term = (a_mantissa / b_mantissa, a_exponent - b_exponent);
@@ -125,7 +125,7 @@ pub(super) fn checked_quotient(a: f64, b: f64) -> f64 {
 ///
 /// If the lowest coefficients of the products cancel each other, the coefficients after them are
 /// not checked.
-pub(super) fn mark_lost_lowest_coeff(coeffs: &mut [f64], products: &[(&Polynomial, &Polynomial)]) {
+pub(crate) fn mark_lost_lowest_coeff(coeffs: &mut [f64], products: &[(&Polynomial, &Polynomial)]) {
     // The lowest nonzero coefficient of a product is the product of the lowest nonzero coefficients.
     // There is none if either polynomial is zero.
     let lowest: Vec<(usize, Term)> = products
@@ -157,7 +157,7 @@ pub(super) fn mark_lost_lowest_coeff(coeffs: &mut [f64], products: &[(&Polynomia
 ///
 /// # Arguments
 ///
-/// * `p` - Polynomial.
+/// * `p` - Polynomial, `p(x)`.
 ///
 /// # Returns
 ///
@@ -165,7 +165,7 @@ pub(super) fn mark_lost_lowest_coeff(coeffs: &mut [f64], products: &[(&Polynomia
 /// * `coeff` - Coefficient.
 ///
 /// This is [`None`] for the zero polynomial.
-pub(super) fn lowest_coeff(p: &Polynomial) -> Option<(usize, f64)> {
+pub(crate) fn lowest_coeff(p: &Polynomial) -> Option<(usize, f64)> {
     p.coeffs().iter().copied().enumerate().find(|c| c.1 != 0.0)
 }
 

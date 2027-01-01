@@ -1,10 +1,10 @@
-use crate::transfer_function::compare_roots::compare_roots;
-use crate::transfer_function::mul_exp2::{mul_exp2, mul_exp2_complex};
+use crate::transfer_function::numerics::compare_roots::compare_roots;
+use crate::transfer_function::numerics::mul_exp2::{mul_exp2, mul_exp2_complex};
+use crate::transfer_function::numerics::rescale::{rescale, rescale_real};
+use crate::transfer_function::numerics::scaled_complex::ScaledComplex;
+use crate::transfer_function::numerics::tracked_coeffs::TrackedCoeffs;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
-use crate::transfer_function::rescale::{rescale, rescale_real};
-use crate::transfer_function::scaled_complex::ScaledComplex;
 use crate::transfer_function::time_domain::TimeDomain;
-use crate::transfer_function::tracked_coeffs::TrackedCoeffs;
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
 use crate::transfer_function::zpk::conversions::polynomial_from_roots;
 use crate::transfer_function::zpk::zpk::solve_roots;
@@ -48,10 +48,9 @@ impl FactoredPolynomial {
         let mut magnitude = Polynomial::constant(self.gain.abs());
 
         // Scale of the errors that are caused by the rounding errors in the roots.
-        //
-        // Note: The error in r - c is proportional to |r|, and can be much larger than what would
-        // be expected from |r - c|. It has to be included for the sum of two polynomials to have
-        // the same degree regardless of the center.
+        //  --> Note: The error in r - c is proportional to |r|, and can be much larger than what
+        //      would be expected from |r - c|. It has to be included for the sum of two polynomials
+        //      to have the same degree regardless of the center.
         let mut error = Polynomial::zero();
         for root in &self.roots {
             // Product rule, δ(pq) = δp * q + p * δq.
@@ -87,8 +86,7 @@ impl FactoredPolynomial {
     fn eval(&self, x: Complex64) -> (ScaledComplex, ScaledComplex) {
         // Including one more factor, (x - r), changes the product from v to v(x - r), and its
         // derivative from d to d(x - r) + v.
-        //
-        // Note: Unlike p(x) * Σ 1 / (x - rᵢ), this does not divide by zero if x is a root.
+        //  --> Note: Unlike p(x) * Σ 1 / (x - rᵢ), this does not divide by zero if x is a root.
         let value = ScaledComplex::new(Complex64::new(self.gain, 0.0));
         let derivative = ScaledComplex::new(Complex64::ZERO);
         self.roots.iter().fold((value, derivative), |(v, d), root| {
@@ -144,10 +142,10 @@ pub(super) fn solve_sum(
 ) -> Result<Option<SolvedRoots>, TransferFunctionError> {
     // Factor out the shared roots, p(x) + q(x) = c(x) * (p̃(x) + q̃(x)), and only solve for the
     // others.
-    //
-    // Note: This is not just an optimization. If the lowest coefficients of the expanded sum
-    // underflow, some of its roots are incorrectly computed as zero. If zero is also a shared root,
-    // p and q are both zero there, so it would not be possible to tell that those roots are wrong.
+    //  --> Note: This is not just an optimization. If the lowest coefficients of the expanded sum
+    //      underflow, some of its roots are incorrectly computed as zero. If zero is also a shared
+    //      root, p and q are both zero there, so it would not be possible to tell that those roots
+    //      are wrong.
     let (p, q, shared) = split_shared_roots(p, q);
     let (p, q) = (&p, &q);
 
@@ -232,8 +230,7 @@ fn split_shared_roots(
     q: &FactoredPolynomial,
 ) -> (FactoredPolynomial, FactoredPolynomial, Vec<Complex64>) {
     // Match each root of p with a root of q that has not been matched yet.
-    //
-    // Note: Conjugate pairs are exact, so both roots of a pair are either matched or not.
+    //  --> Note: Conjugate pairs are exact, so both roots of a pair are either matched or not.
     let mut q_roots = q.roots.clone();
     let (shared, p_roots) = p.roots.iter().partition(|&root| {
         let matching = q_roots.iter().position(|other| other == root);
@@ -323,17 +320,15 @@ fn refine_roots(
             }
 
             // Repulsion from the other roots, Σ 1 / (x - xⱼ).
-            //
-            // Note: Roots that are equal to x are left out to avoid dividing by zero. They separate
-            // by themselves, since the roots are updated one at a time.
+            //  --> Note: Roots that are equal to x are left out to avoid dividing by zero. They
+            //      separate by themselves, since the roots are updated one at a time.
             let repulsion: Complex64 = refined
                 .iter()
                 .filter(|&&other| other != x)
                 .map(|other| {
                     // The reciprocal squares the magnitude, which can underflow.
-                    //
-                    // Note: The square can also overflow, but the repulsion is then negligible, and
-                    // it is correctly computed as zero.
+                    //  --> Note: The square can also overflow, but the repulsion is then
+                    //      negligible, and it is correctly computed as zero.
                     let difference = x - other;
                     if difference.norm_sqr() < f64::MIN_POSITIVE {
                         let (mantissa, exponent) = rescale(difference);
@@ -345,9 +340,9 @@ fn refine_roots(
                 .sum();
 
             // Aberth update, f / (f' - f * Σ 1 / (x - xⱼ)), where f(x) = p(x) + q(x).
-            //
-            // Note: Both f and f' are divided by the same power of two, which cancels. It is based on
-            // the larger of the two, since f' can be negligible far away from the roots.
+            //  --> Note: Both f and f' are divided by the same power of two, which cancels. It is
+            //      based on the larger of the two, since f' can be negligible far away from the
+            //      roots.
             let ((p_value, p_derivative), (q_value, q_derivative)) = (p_eval, q_eval);
             let (f, df) = (p_value + q_value, p_derivative + q_derivative);
             let exponent = (f + df).exponent;
@@ -377,9 +372,8 @@ fn refine_roots(
     let refined = symmetrize_conjugates(refined);
 
     // Only use the refined roots if they are more accurate.
-    //
-    // Note: The residual of any inaccurate root is close to 1, regardless of how inaccurate it is.
-    // Therefore, also check that no root has moved far away from where it should be.
+    //  --> Note: The residual of any inaccurate root is close to 1, regardless of how inaccurate it
+    //      is. Therefore, also check that no root has moved far away from where it should be.
     let has_diverged = sum_backward_error(p, q, &refined)
         > f64::max(MAX_BACKWARD_ERROR, 2.0 * sum_backward_error(p, q, &roots));
     if !has_diverged && sum_residual(p, q, &refined) < sum_residual(p, q, &roots) {
@@ -477,10 +471,10 @@ fn residual_from_values(
     }
 
     // Changing x by δ changes the sum by up to about δ(|p'(x)| + |q'(x)|).
-    //
-    // Note: This matters for a root of the sum that is extremely close to a root of p or q. The
-    // closest floating-point number can then be the root of p or q itself, where the numerator and
-    // the denominator are equal. Without this, such a root would appear to be completely wrong.
+    //  --> Note: This matters for a root of the sum that is extremely close to a root of p or q.
+    //      The closest floating-point number can then be the root of p or q itself, where the
+    //      numerator and the denominator are equal. Without this, such a root would appear to be
+    //      completely wrong.
     let slope_exponent = (p_derivative + q_derivative).exponent;
     let slope = p_derivative.relative_to(slope_exponent).norm()
         + q_derivative.relative_to(slope_exponent).norm();

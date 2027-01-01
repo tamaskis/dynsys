@@ -62,8 +62,8 @@ pub(super) fn format_factored(
     };
 
     // Add each factor. A root at zero does not need parentheses.
-    //
-    // Note: The constant term is NaN if it underflows. Leaving it out would show a root at zero.
+    //  --> Note: The constant term is NaN if it underflows. Leaving it out would show a root at
+    //      zero.
     for (root, multiplicity) in distinct {
         if root == Complex64::ZERO {
             result.push_str(variable);

@@ -1,17 +1,17 @@
-use crate::transfer_function::mul_exp2::mul_exp2;
+use crate::transfer_function::numerics::mul_exp2::mul_exp2;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 
 /// Polynomial coefficients that keep track of their rounding errors.
 ///
 /// Coefficients that should cancel exactly often don't in floating-point arithmetic, which would
 /// introduce spurious roots.
-pub(super) struct TrackedCoeffs {
+pub(crate) struct TrackedCoeffs {
     /// Coefficients in ascending order.
-    pub(super) values: Vec<f64>,
+    pub(crate) values: Vec<f64>,
 
     /// Sum of the magnitudes of the terms that were added to get each coefficient. The rounding
     /// error of a coefficient is proportional to this, instead of to the coefficient itself.
-    pub(super) magnitudes: Vec<f64>,
+    pub(crate) magnitudes: Vec<f64>,
 }
 
 impl TrackedCoeffs {
@@ -24,7 +24,7 @@ impl TrackedCoeffs {
     /// # Returns
     ///
     /// Zero coefficients.
-    pub(super) fn zeros(len: usize) -> Self {
+    pub(crate) fn zeros(len: usize) -> Self {
         Self {
             values: vec![0.0; len],
             magnitudes: vec![0.0; len],
@@ -35,12 +35,12 @@ impl TrackedCoeffs {
     ///
     /// # Arguments
     ///
-    /// * `p` - Polynomial.
+    /// * `p` - Polynomial, `p(x)`.
     ///
     /// # Returns
     ///
     /// Coefficients that each consist of a single term.
-    pub(super) fn from_polynomial(p: &Polynomial) -> Self {
+    pub(crate) fn from_polynomial(p: &Polynomial) -> Self {
         Self {
             values: p.coeffs().to_vec(),
             magnitudes: p.coeffs().iter().map(|c| c.abs()).collect(),
@@ -57,7 +57,7 @@ impl TrackedCoeffs {
     /// # Returns
     ///
     /// Coefficients of the product, `p(x) * q(x)`.
-    pub(super) fn from_product(p: &Polynomial, q: &Polynomial) -> Self {
+    pub(crate) fn from_product(p: &Polynomial, q: &Polynomial) -> Self {
         // The coefficient of xᵏ is the sum of aᵢbⱼ over all i + j = k.
         let mut product = Self::zeros((p.coeffs().len() + q.coeffs().len()).saturating_sub(1));
         for (i, &a) in p.coeffs().iter().enumerate() {
@@ -76,7 +76,7 @@ impl TrackedCoeffs {
     ///
     /// * `i` - Index of the coefficient.
     /// * `term` - Term to add.
-    pub(super) fn add(&mut self, i: usize, term: f64) {
+    pub(crate) fn add(&mut self, i: usize, term: f64) {
         self.values[i] += term;
         self.magnitudes[i] += term.abs();
     }
@@ -87,7 +87,7 @@ impl TrackedCoeffs {
     ///
     /// * `other` - Coefficients to add.
     /// * `k` - Factor to multiply the other coefficients by.
-    pub(super) fn add_scaled(&mut self, other: &Self, k: f64) {
+    pub(crate) fn add_scaled(&mut self, other: &Self, k: f64) {
         // Pad these coefficients with zeros if there are fewer of them.
         let len = self.values.len().max(other.values.len());
         self.values.resize(len, 0.0);
@@ -105,7 +105,7 @@ impl TrackedCoeffs {
     /// # Arguments
     ///
     /// * `exponent` - Exponent of the power of two.
-    pub(super) fn scale(&mut self, exponent: i32) {
+    pub(crate) fn scale(&mut self, exponent: i32) {
         for x in self.values.iter_mut().chain(&mut self.magnitudes) {
             *x = mul_exp2(*x, exponent);
         }
@@ -131,7 +131,7 @@ impl TrackedCoeffs {
     ///
     /// `true` if every coefficient is negligible compared to the magnitudes of its terms, `false`
     /// otherwise.
-    pub(super) fn is_all_noise(&self) -> bool {
+    pub(crate) fn is_all_noise(&self) -> bool {
         (0..self.values.len()).all(|i| self.is_noise(i))
     }
 
@@ -141,7 +141,7 @@ impl TrackedCoeffs {
     ///
     /// Rounded coefficients in ascending order. Non-finite values are kept so that they are
     /// reported by the root finder.
-    pub(super) fn round(&self) -> Vec<f64> {
+    pub(crate) fn round(&self) -> Vec<f64> {
         (0..self.values.len())
             .map(|i| {
                 if self.is_noise(i) {
@@ -169,7 +169,7 @@ impl TrackedCoeffs {
     ///
     /// The other coefficients are kept as is, even if they are negligible. They cannot introduce a
     /// spurious root, and can still have some information about the smallest roots.
-    pub(super) fn trim_leading(mut self) -> Polynomial {
+    pub(crate) fn trim_leading(mut self) -> Polynomial {
         // The tolerance depends on the original number of coefficients, so count the remaining ones
         // before removing any of them.
         let len = (0..self.values.len())
@@ -194,14 +194,13 @@ impl TrackedCoeffs {
 ///
 /// `true` if the sum is negligible compared to the magnitudes of its terms, `false` otherwise. This
 /// is always `false` if the sum or the magnitude is not finite.
-pub(super) fn is_rounding_noise(value: f64, magnitude: f64, n_terms: usize) -> bool {
+pub(crate) fn is_rounding_noise(value: f64, magnitude: f64, n_terms: usize) -> bool {
     // The rounding error of a sum grows with its number of terms.
     #[allow(clippy::cast_precision_loss)]
     let rtol = f64::EPSILON * n_terms as f64;
 
     // Compare the sum to the magnitude of its terms.
-    //
-    // Note: An infinite magnitude does not say anything about the rounding error.
+    //  --> Note: An infinite magnitude does not say anything about the rounding error.
     magnitude.is_finite() && value.abs() <= rtol * magnitude
 }
 

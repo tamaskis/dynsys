@@ -1,14 +1,18 @@
-use crate::transfer_function::backend_core::BackendCore;
-use crate::transfer_function::frequency_factors::{FrequencyFactor, FrequencyFactors};
-use crate::transfer_function::mul_exp2::{mul_exp2, mul_exp2_complex};
+use crate::transfer_function::backend::backend_core::BackendCore;
+use crate::transfer_function::backend::token::Token;
+use crate::transfer_function::backend::transfer_function_backend::TransferFunctionBackend;
+use crate::transfer_function::c2d::substitute_zpk::substitute_zpk;
+use crate::transfer_function::c2d::substitution::Substitution;
+use crate::transfer_function::frequency_response::frequency_factors::{
+    FrequencyFactor, FrequencyFactors,
+};
+use crate::transfer_function::numerics::mul_exp2::{mul_exp2, mul_exp2_complex};
+use crate::transfer_function::numerics::rescale::{rescale, rescale_real};
+use crate::transfer_function::numerics::scaled_complex::ScaledComplex;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
-use crate::transfer_function::rescale::{rescale, rescale_real};
-use crate::transfer_function::scaled_complex::ScaledComplex;
 use crate::transfer_function::time_domain::TimeDomain;
-use crate::transfer_function::token::Token;
 use crate::transfer_function::transfer_function::TransferFunction;
-use crate::transfer_function::transfer_function_backend::TransferFunctionBackend;
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
 use crate::transfer_function::zpk::conversions::{expand_factored, frequency_factors_from_roots};
 use crate::transfer_function::zpk::display::format_factored;
@@ -73,16 +77,16 @@ const CONJUGATE_RTOL: f64 = 1e-12;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Zpk {
     /// Zeros (complex zeros are in exact conjugate pairs).
-    pub(super) zeros: Vec<Complex64>,
+    pub(crate) zeros: Vec<Complex64>,
 
     /// Poles (complex poles are in exact conjugate pairs).
-    pub(super) poles: Vec<Complex64>,
+    pub(crate) poles: Vec<Complex64>,
 
     /// Gain.
-    pub(super) gain: f64,
+    pub(crate) gain: f64,
 
     /// Time domain.
-    pub(super) time_domain: TimeDomain,
+    pub(crate) time_domain: TimeDomain,
 }
 
 impl Zpk {
@@ -114,7 +118,7 @@ impl Zpk {
     ///
     /// A complex root without a match is accepted as a real root if it is equal to its own conjugate
     /// to within the same tolerance. Its imaginary part is then set to zero.
-    pub(super) fn new(
+    pub(crate) fn new(
         mut zeros: Vec<Complex64>,
         mut poles: Vec<Complex64>,
         gain: f64,
@@ -159,7 +163,7 @@ impl Zpk {
     ///
     /// If `gain` is not finite.
     ///
-    /// [`checked_product`]: crate::transfer_function::underflow::checked_product
+    /// [`checked_product`]: crate::transfer_function::numerics::underflow::checked_product
     pub(super) fn from_parts(
         zeros: Vec<Complex64>,
         poles: Vec<Complex64>,
@@ -195,7 +199,7 @@ impl Zpk {
     ///
     /// See [`Zpk::new`], except that unpaired complex roots are reported as
     /// [`TransferFunctionError::NoConvergence`], since they can only come from the solver.
-    pub(super) fn from_solved(
+    pub(crate) fn from_solved(
         zeros: Vec<Complex64>,
         poles: Vec<Complex64>,
         gain: f64,
@@ -215,7 +219,7 @@ impl Zpk {
 ///
 /// # Arguments
 ///
-/// * `p` - Polynomial (must not be the zero polynomial).
+/// * `p` - Polynomial, `p(x)` (must not be the zero polynomial).
 ///
 /// # Returns
 ///
@@ -230,13 +234,12 @@ pub(super) fn solve_roots(p: &Polynomial) -> Result<Vec<Complex64>, TransferFunc
     debug_assert!(!p.is_zero());
 
     // Solve for the roots, and convert any error.
-    match p.approximate_roots() {
-        Ok((roots, _)) => Ok(roots),
-        Err(RootsError::NoConvergence) => Err(TransferFunctionError::NoConvergence),
-        Err(RootsError::NonFinite | RootsError::ZeroPolynomial) => {
-            Err(TransferFunctionError::NonFinite)
-        }
-    }
+    let (roots, _) = p
+        .approximate_roots()
+        .map_err(TransferFunctionError::from_roots_error)?;
+
+    // Return the result.
+    Ok(roots)
 }
 
 // -------------------------------------------------
@@ -500,9 +503,8 @@ impl BackendCore for Zpk {
     fn eval(&self, x: Complex64, _: Token) -> Complex64 {
         // At infinity, every factor of x - r has the same magnitude, so the limit only depends on
         // how many zeros and poles there are.
-        //
-        // Note: This has to be handled separately, since multiplying complex numbers with infinite
-        // parts gives NaN.
+        //  --> Note: This has to be handled separately, since multiplying complex numbers with
+        //      infinite parts gives NaN.
         if x.is_infinite() {
             let limit = match self.zeros.len().cmp(&self.poles.len()) {
                 _ if self.gain == 0.0 => 0.0,
@@ -565,8 +567,7 @@ impl BackendCore for Zpk {
         }
 
         // Include the poles.
-        //
-        // Note: Real division by zero gives ±∞, so poles do not have to be handled separately.
+        //  --> Note: Real division by zero gives ±∞, so poles do not have to be handled separately.
         for pole in &self.poles {
             let (factor, factor_exponent) = rescale_real(factor(pole));
             (mantissa, shift) = rescale_real(mantissa / factor);
@@ -575,6 +576,23 @@ impl BackendCore for Zpk {
 
         // Return the result.
         mul_exp2(mantissa, exponent)
+    }
+
+    fn substitute(
+        &self,
+        substitution: &Substitution,
+        sample_time: f64,
+        _: Token,
+    ) -> Result<Self, TransferFunctionError> {
+        substitute_zpk(self, substitution, sample_time)
+    }
+
+    fn to_zpk(&self, _: Token) -> Result<Zpk, TransferFunctionError> {
+        Ok(self.clone())
+    }
+
+    fn from_zpk(zpk: Zpk, _: Token) -> Result<Self, TransferFunctionError> {
+        Ok(zpk)
     }
 
     fn feedback(&self, h: &Self, _: Token) -> Result<Self, TransferFunctionError> {
@@ -651,10 +669,9 @@ fn pair_conjugates(roots: &mut [Complex64]) -> bool {
         let distance = |other: Complex64| (mul_exp2_complex(other, -exponent) - conjugate).norm();
 
         // Find the closest match for the conjugate.
-        //
-        // Note: Only consider roots on the other side of the real axis. If the imaginary part is
-        // tiny, a real root (or another root on the same side) can be closer to the conjugate than
-        // its actual match is, since the match is allowed to be inexact.
+        //  --> Note: Only consider roots on the other side of the real axis. If the imaginary part
+        //      is tiny, a real root (or another root on the same side) can be closer to the
+        //      conjugate than its actual match is, since the match is allowed to be inexact.
         let is_candidate = |other: Complex64| {
             other.im != 0.0 && other.im.is_sign_positive() != root.im.is_sign_positive()
         };
@@ -667,9 +684,8 @@ fn pair_conjugates(roots: &mut [Complex64]) -> bool {
         let Some((j, _)) = closest.filter(|(_, d)| *d <= CONJUGATE_RTOL * conjugate.norm()) else {
             // Without a match, the root can only be real. The distance to its own conjugate is
             // 2|Im(r)|, which has to be within the same tolerance.
-            //
-            // Note: This is only checked after looking for a match, so that a complex pair that is
-            // extremely close to the real axis is kept as is. |r| ≈ |Re(r)| here.
+            //  --> Note: This is only checked after looking for a match, so that a complex pair
+            //      that is extremely close to the real axis is kept as is. |r| ≈ |Re(r)| here.
             if root.im.abs() <= 0.5 * CONJUGATE_RTOL * root.re.abs() {
                 roots[i].im = 0.0;
                 continue;

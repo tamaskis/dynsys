@@ -1,9 +1,11 @@
-use crate::transfer_function::frequency_factors::FrequencyFactors;
+use crate::transfer_function::backend::token::Token;
+use crate::transfer_function::c2d::substitution::Substitution;
+use crate::transfer_function::frequency_response::frequency_factors::FrequencyFactors;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
 use crate::transfer_function::time_domain::TimeDomain;
-use crate::transfer_function::token::Token;
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
+use crate::transfer_function::zpk::zpk::Zpk;
 use num_complex::Complex64;
 
 /// Operations that depend on the representation of a transfer function.
@@ -175,6 +177,65 @@ pub trait BackendCore: Sized {
     #[doc(hidden)]
     fn dc_gain(&self, _: Token) -> f64;
 
+    /// Convert from continuous to discrete time by replacing `s`.
+    ///
+    /// The transfer function must be in continuous time. This is not checked, so the caller has to.
+    ///
+    /// # Arguments
+    ///
+    /// * `substitution` - Substitution for `s`.
+    /// * `sample_time` - Sample time, `T` \[s\].
+    ///
+    /// # Returns
+    ///
+    /// Discrete-time transfer function, `G(z)`.
+    ///
+    /// # Errors
+    ///
+    /// * [`TransferFunctionError::InvalidSampleTime`] if the sample time is not positive and
+    ///   finite.
+    /// * [`TransferFunctionError::NonFinite`] if the resulting transfer function, or an
+    ///   intermediate result needed to compute it, overflows or is lost to underflow.
+    #[doc(hidden)]
+    fn substitute(
+        &self,
+        substitution: &Substitution,
+        sample_time: f64,
+        _: Token,
+    ) -> Result<Self, TransferFunctionError>;
+
+    /// Convert to zero-pole-gain form.
+    ///
+    /// # Returns
+    ///
+    /// Equivalent transfer function in zero-pole-gain form.
+    ///
+    /// # Errors
+    ///
+    /// * [`TransferFunctionError::NonFinite`] if the zeros or poles have to be solved for, but they,
+    ///   or an intermediate result, overflow or are lost to underflow.
+    /// * [`TransferFunctionError::NoConvergence`] if the zeros or poles have to be solved for, but
+    ///   the solver does not converge.
+    #[doc(hidden)]
+    fn to_zpk(&self, _: Token) -> Result<Zpk, TransferFunctionError>;
+
+    /// Convert from zero-pole-gain form.
+    ///
+    /// # Arguments
+    ///
+    /// * `zpk` - Transfer function in zero-pole-gain form.
+    ///
+    /// # Returns
+    ///
+    /// Equivalent transfer function with this representation.
+    ///
+    /// # Errors
+    ///
+    /// * [`TransferFunctionError::NonFinite`] if the polynomials have to be expanded, but their
+    ///   coefficients overflow or are lost to underflow.
+    #[doc(hidden)]
+    fn from_zpk(zpk: Zpk, _: Token) -> Result<Self, TransferFunctionError>;
+
     /// Connect another transfer function in a negative feedback loop around this one.
     ///
     /// # Arguments
@@ -259,7 +320,7 @@ pub trait BackendCore: Sized {
     ///
     /// # Arguments
     ///
-    /// * `k` - Scalar.
+    /// * `k` - Scalar, `k`.
     ///
     /// # Returns
     ///

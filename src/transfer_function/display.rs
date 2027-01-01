@@ -1,7 +1,7 @@
+use crate::transfer_function::backend::token::Token;
+use crate::transfer_function::backend::transfer_function_backend::TransferFunctionBackend;
 use crate::transfer_function::time_domain::TimeDomain;
-use crate::transfer_function::token::Token;
 use crate::transfer_function::transfer_function::TransferFunction;
-use crate::transfer_function::transfer_function_backend::TransferFunctionBackend;
 use std::fmt::{self, Display, Formatter};
 
 /// Formats the transfer function as a fraction, in terms of `s` (continuous time) or `z` (discrete

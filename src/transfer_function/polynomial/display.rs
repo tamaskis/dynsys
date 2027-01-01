@@ -20,7 +20,7 @@ impl Display for Polynomial {
 ///
 /// # Arguments
 ///
-/// * `p` - Polynomial.
+/// * `p` - Polynomial, `p(x)`.
 /// * `variable` - Name of the variable.
 /// * `precision` - Number of decimals of each coefficient. Defaults to as many as are needed to
 ///   represent the coefficients exactly.

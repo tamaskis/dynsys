@@ -1,6 +1,6 @@
-use crate::transfer_function::token::Token;
+use crate::transfer_function::backend::token::Token;
+use crate::transfer_function::backend::transfer_function_backend::TransferFunctionBackend;
 use crate::transfer_function::transfer_function::TransferFunction;
-use crate::transfer_function::transfer_function_backend::TransferFunctionBackend;
 use std::ops::{Add, Mul, Neg, Sub};
 
 /// Add two transfer functions (i.e. connect them in parallel).
@@ -11,8 +11,8 @@ use std::ops::{Add, Mul, Neg, Sub};
 ///
 /// # Arguments
 ///
-/// * `g` - First transfer function.
-/// * `h` - Second transfer function.
+/// * `g` - First transfer function, `G`.
+/// * `h` - Second transfer function, `H`.
 ///
 /// # Returns
 ///
@@ -43,8 +43,8 @@ where
 ///
 /// # Arguments
 ///
-/// * `g` - Transfer function to subtract from.
-/// * `h` - Transfer function to subtract.
+/// * `g` - Transfer function to subtract from, `G`.
+/// * `h` - Transfer function to subtract, `H`.
 ///
 /// # Returns
 ///
@@ -68,8 +68,8 @@ where
 ///
 /// # Arguments
 ///
-/// * `g` - First transfer function.
-/// * `h` - Second transfer function.
+/// * `g` - First transfer function, `G`.
+/// * `h` - Second transfer function, `H`.
 ///
 /// # Returns
 ///
@@ -100,8 +100,8 @@ where
 ///
 /// # Arguments
 ///
-/// * `g` - Transfer function.
-/// * `k` - Scalar.
+/// * `g` - Transfer function, `G`.
+/// * `k` - Scalar, `k`.
 ///
 /// # Returns
 ///

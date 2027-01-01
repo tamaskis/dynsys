@@ -1,9 +1,11 @@
-use crate::transfer_function::margins;
+use crate::transfer_function::backend::token::Token;
+use crate::transfer_function::backend::transfer_function_backend::TransferFunctionBackend;
+use crate::transfer_function::c2d::c2d::c2d;
+use crate::transfer_function::c2d::discretization_method::DiscretizationMethod;
+use crate::transfer_function::frequency_response::margins;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
 use crate::transfer_function::time_domain::TimeDomain;
-use crate::transfer_function::token::Token;
-use crate::transfer_function::transfer_function_backend::TransferFunctionBackend;
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
 use num_complex::Complex64;
 
@@ -45,7 +47,8 @@ use num_complex::Complex64;
 /// numerator or denominator ([`Rational`](crate::Rational)) is lost. See [`Zpk`](crate::Zpk) for an additional case where `g + h`
 /// and `g - h` panic.
 ///
-/// See [`TransferFunction::feedback`] for feedback connections.
+/// See [`TransferFunction::feedback`] for feedback connections, and [`TransferFunction::c2d`] for
+/// converting from continuous to discrete time.
 ///
 /// Transfer functions can also be printed as a fraction using `{}`, or `{:.3}` to round each number
 /// to three decimals.
@@ -794,6 +797,59 @@ where
     /// ```
     pub fn is_stable(&self) -> Result<bool, RootsError> {
         Ok(self.time_domain().are_poles_stable(&self.poles()?))
+    }
+
+    /// Convert from continuous to discrete time.
+    ///
+    /// # Arguments
+    ///
+    /// * `sample_time` - Sample time, `T` \[s\].
+    /// * `method` - Discretization method.
+    ///
+    /// # Returns
+    ///
+    /// Discrete-time transfer function, `G(z)`, with the same representation.
+    ///
+    /// # Errors
+    ///
+    /// See [`c2d`](crate::c2d()).
+    ///
+    /// # Note
+    ///
+    /// This is equivalent to the [`c2d`](crate::c2d()) function. See it for additional notes.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use numtest::*;
+    ///
+    /// use dynsys::{DiscretizationMethod, Polynomial, TransferFunction};
+    ///
+    /// // G(s) = 1 / (s + 1)
+    /// let g = TransferFunction::from_num_den_continuous(
+    ///     Polynomial::one(),
+    ///     Polynomial::from_descending(&[1.0, 1.0]),
+    /// )?;
+    ///
+    /// // Tustin's method with T = 0.1 s gives G(z) = (z + 1) / (21z - 19).
+    /// let tustin = DiscretizationMethod::Tustin { prewarp_frequency: None };
+    /// let g_discrete = g.c2d(0.1, tustin)?;
+    ///
+    /// // Check the coefficients (the denominator is scaled to be monic).
+    /// assert_arrays_equal_to_decimal!(
+    ///     g_discrete.num_ref().coeffs(),
+    ///     [1.0 / 21.0, 1.0 / 21.0],
+    ///     15
+    /// );
+    /// assert_arrays_equal_to_decimal!(g_discrete.den_ref().coeffs(), [-19.0 / 21.0, 1.0], 15);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn c2d(
+        &self,
+        sample_time: f64,
+        method: DiscretizationMethod,
+    ) -> Result<Self, TransferFunctionError> {
+        c2d(self, sample_time, method)
     }
 
     /// Connect another transfer function in a negative feedback loop around this one.

@@ -1,9 +1,11 @@
-use crate::transfer_function::exponent_of::{exponent_of, to_exponent};
-use crate::transfer_function::mul_exp2::{mul_exp2, mul_exp2_complex};
+use crate::transfer_function::numerics::exponent_of::{exponent_of, to_exponent};
+use crate::transfer_function::numerics::mul_exp2::{mul_exp2, mul_exp2_complex};
+use crate::transfer_function::numerics::rescale::rescale_real;
+use crate::transfer_function::numerics::scaled_coeffs::{
+    max_term_exponent, scaled_coeffs_descending,
+};
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
-use crate::transfer_function::rescale::rescale_real;
-use crate::transfer_function::scaled_coeffs::{max_term_exponent, scaled_coeffs_descending};
 use faer::Mat;
 use num_complex::Complex64;
 
@@ -130,9 +132,8 @@ impl Polynomial {
         let scale_exponent = to_exponent(log2_scale);
 
         // Coefficients of the monic polynomial in y, (cᵢ / cₙ) * αⁱ⁻ⁿ.
-        //
-        // Note: Both the ratio and the power of α can overflow or underflow even if their product
-        // does not, so combine all of the exponents before applying them.
+        //  --> Note: Both the ratio and the power of α can overflow or underflow even if their
+        //      product does not, so combine all of the exponents before applying them.
         let mut scaled = vec![0.0; n];
         let (leading, leading_exponent) = rescale_real(coeffs[n]);
         let mut factor_exponent = -leading_exponent;
@@ -185,8 +186,8 @@ impl Polynomial {
         // complex pair for x³ + 1e100(x² + x + 1). Therefore, check the roots against the
         // polynomial itself. If they are not accurate, solve for them without balancing as well,
         // and keep whichever result is better.
-        //
-        // Note: This also covers the case where the solver only converges for one of the matrices.
+        //  --> Note: This also covers the case where the solver only converges for one of the
+        //      matrices.
         scaled.push(1.0);
         let error = |eigenvalues: &Result<Vec<Complex64>, RootsError>| {
             eigenvalues
@@ -275,8 +276,7 @@ fn balance(a: &mut Mat<f64>) {
 
             // Dividing the row and multiplying the column by f = √(row_norm / col_norm) makes their
             // norms equal. Round f to a power of two to avoid rounding errors.
-            //
-            // Note: The logarithms are subtracted because the ratio itself could overflow.
+            //  --> Note: The logarithms are subtracted because the ratio itself could overflow.
             f = ((row_norm.log2() - col_norm.log2()) / 2.0).round().exp2();
 
             // Skip this row and column if rescaling them would not help enough.

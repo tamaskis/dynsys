@@ -1,8 +1,12 @@
-use crate::transfer_function::exponent_of::exponent_of;
-use crate::transfer_function::frequency_factors::{FrequencyFactor, FrequencyFactors};
-use crate::transfer_function::mul_exp2::{mul_exp2, mul_exp2_complex};
+use crate::transfer_function::frequency_response::frequency_factors::{
+    FrequencyFactor, FrequencyFactors,
+};
+use crate::transfer_function::numerics::exponent_of::exponent_of;
+use crate::transfer_function::numerics::mul_exp2::{mul_exp2, mul_exp2_complex};
+use crate::transfer_function::numerics::scaled_coeffs::{
+    max_term_exponent, scaled_coeffs_descending,
+};
 use crate::transfer_function::polynomial::polynomial::Polynomial;
-use crate::transfer_function::scaled_coeffs::{max_term_exponent, scaled_coeffs_descending};
 use num_complex::Complex64;
 use std::f64::consts::LN_2;
 

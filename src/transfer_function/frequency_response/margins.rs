@@ -1,18 +1,20 @@
-use crate::transfer_function::exponent_of::to_exponent;
-use crate::transfer_function::frequency_factors::{FrequencyFactor, FrequencyFactors};
-use crate::transfer_function::frequency_sample::FrequencySample;
-use crate::transfer_function::frequency_scan::{
+use crate::transfer_function::backend::token::Token;
+use crate::transfer_function::backend::transfer_function_backend::TransferFunctionBackend;
+use crate::transfer_function::frequency_response::frequency_factors::{
+    FrequencyFactor, FrequencyFactors,
+};
+use crate::transfer_function::frequency_response::frequency_sample::FrequencySample;
+use crate::transfer_function::frequency_response::frequency_scan::{
     Crossover, FrequencyScan, MAX_RESPONSE_ERROR, ScanResult,
 };
-use crate::transfer_function::mul_exp2::mul_exp2;
+use crate::transfer_function::numerics::exponent_of::to_exponent;
+use crate::transfer_function::numerics::mul_exp2::mul_exp2;
+use crate::transfer_function::numerics::rescale::rescale_real;
+use crate::transfer_function::numerics::scaled_coeffs::max_term_exponent;
+use crate::transfer_function::numerics::tracked_coeffs::TrackedCoeffs;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
-use crate::transfer_function::rescale::rescale_real;
-use crate::transfer_function::scaled_coeffs::max_term_exponent;
-use crate::transfer_function::token::Token;
-use crate::transfer_function::tracked_coeffs::TrackedCoeffs;
 use crate::transfer_function::transfer_function::TransferFunction;
-use crate::transfer_function::transfer_function_backend::TransferFunctionBackend;
 use num_complex::Complex64;
 use std::cmp::Ordering;
 use std::f64::consts::PI;
@@ -34,7 +36,7 @@ const UNIT_MAGNITUDE_TOL: f64 = 1e-14;
 ///
 /// # Arguments
 ///
-/// * `g` - Open-loop transfer function.
+/// * `g` - Open-loop transfer function, `G`.
 ///
 /// # Returns
 ///
@@ -44,7 +46,7 @@ const UNIT_MAGNITUDE_TOL: f64 = 1e-14;
 /// # Errors
 ///
 /// * [`RootsError`] if the phase crossover frequencies cannot be solved for.
-pub(super) fn gain_margin<B>(g: &TransferFunction<B>) -> Result<f64, RootsError>
+pub(crate) fn gain_margin<B>(g: &TransferFunction<B>) -> Result<f64, RootsError>
 where
     B: TransferFunctionBackend,
 {
@@ -64,7 +66,7 @@ where
 ///
 /// # Arguments
 ///
-/// * `g` - Open-loop transfer function.
+/// * `g` - Open-loop transfer function, `G`.
 ///
 /// # Returns
 ///
@@ -74,7 +76,7 @@ where
 /// # Errors
 ///
 /// * [`RootsError`] if the gain crossover frequencies cannot be solved for.
-pub(super) fn phase_margin<B>(g: &TransferFunction<B>) -> Result<f64, RootsError>
+pub(crate) fn phase_margin<B>(g: &TransferFunction<B>) -> Result<f64, RootsError>
 where
     B: TransferFunctionBackend,
 {
@@ -167,17 +169,16 @@ where
     ///
     /// # Arguments
     ///
-    /// * `g` - Transfer function.
+    /// * `g` - Transfer function, `G`.
     ///
     /// # Returns
     ///
     /// Frequency response.
     fn new(g: &'a TransferFunction<B>) -> Self {
         // Factors of the numerator and denominator in terms of w.
-        //
-        // Note: Each representation provides these itself. This way, zeros and poles that are
-        // already known are transformed individually, which is much more accurate than transforming
-        // the expanded polynomials.
+        //  --> Note: Each representation provides these itself. This way, zeros and poles that are
+        //      already known are transformed individually, which is much more accurate than
+        //      transforming the expanded polynomials.
         let factors = g.backend.frequency_factors(Token);
 
         // Scale the variable, and multiply the factors together.
@@ -327,7 +328,7 @@ where
     ///
     /// * `scan` - Scan.
     /// * `kind` - Type of crossover to find.
-    /// * `p` - Polynomial in `u = ν²` whose real, nonnegative roots are at the crossovers.
+    /// * `p` - Polynomial in `u = ν²`, `p(u)`, whose real, nonnegative roots are at the crossovers.
     ///
     /// # Returns
     ///
@@ -424,10 +425,9 @@ where
         errors.add_scaled(&TrackedCoeffs::from_polynomial(&den_error), 1.0);
 
         // Treat the difference as zero if all of it can be explained by the errors in the factors.
-        //
-        // Note: These errors are not used to round individual coefficients. A coefficient that is
-        // small compared to its error can still determine a crossover at a low frequency, so that
-        // could discard actual crossovers.
+        //  --> Note: These errors are not used to round individual coefficients. A coefficient that
+        //      is small compared to its error can still determine a crossover at a low frequency,
+        //      so that could discard actual crossovers.
         errors.values.clone_from(&difference.values);
         errors.magnitudes.resize(errors.values.len(), 0.0);
         if errors.is_all_noise() {
@@ -446,10 +446,9 @@ where
     fn at_endpoints(&self) -> [Complex64; 2] {
         // Only the lowest power that is present in either polynomial matters at ν = 0, and only the
         // highest one matters at ν = ∞.
-        //
-        // Note: The lowest power is not always the constant term, since a zero and a pole at ν = 0
-        // cancel. Similarly, the highest power is less than the order if a zero and a pole at ν = ∞
-        // (z = -1) cancel.
+        //  --> Note: The lowest power is not always the constant term, since a zero and a pole at ν
+        //      = 0 cancel. Similarly, the highest power is less than the order if a zero and a pole
+        //      at ν = ∞ (z = -1) cancel.
         [End::Zero, End::Infinity].map(|end| {
             let num = leading_term(&self.factors.num, end);
             let den = leading_term(&self.factors.den, end);
@@ -510,7 +509,7 @@ where
     ///
     /// # Arguments
     ///
-    /// * `p` - Polynomial in `u` whose real, nonnegative roots are the stationary points.
+    /// * `p` - Polynomial in `u`, `p(u)`, whose real, nonnegative roots are the stationary points.
     /// * `has_crossover` - Whether there is a crossover that already determines the margin, in which
     ///   case the stationary points are not essential.
     ///
@@ -537,7 +536,7 @@ where
     ///
     /// # Arguments
     ///
-    /// * `p` - Polynomial in `u`.
+    /// * `p` - Polynomial in `u`, `p(u)`.
     ///
     /// # Returns
     ///
@@ -562,7 +561,7 @@ where
     ///
     /// # Arguments
     ///
-    /// * `p` - Polynomial in `u`.
+    /// * `p` - Polynomial in `u`, `p(u)`.
     ///
     /// # Returns
     ///
@@ -902,7 +901,7 @@ fn leading_term(factors: &[FrequencyFactor], end: End) -> Option<LeadingTerm> {
 ///
 /// # Arguments
 ///
-/// * `p` - Polynomial.
+/// * `p` - Polynomial, `p(x)`.
 ///
 /// # Returns
 ///
@@ -1174,7 +1173,7 @@ mod tests {
         ///
         /// * `n` - Number of poles.
         /// * `dc_gain` - DC gain.
-        /// * `sample_time` - Sample time \[s\].
+        /// * `sample_time` - Sample time, `T` \[s\].
         ///
         /// # Returns
         ///

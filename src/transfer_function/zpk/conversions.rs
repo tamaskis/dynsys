@@ -1,12 +1,12 @@
-use crate::transfer_function::frequency_factors::FrequencyFactor;
+use crate::transfer_function::frequency_response::frequency_factors::FrequencyFactor;
+use crate::transfer_function::numerics::rescale::{rescale, rescale_real};
+use crate::transfer_function::numerics::underflow::{checked_norm_sqr, is_lost_to_underflow};
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
 use crate::transfer_function::rational::rational::Rational;
-use crate::transfer_function::rescale::{rescale, rescale_real};
 use crate::transfer_function::time_domain::TimeDomain;
 use crate::transfer_function::transfer_function::TransferFunction;
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
-use crate::transfer_function::underflow::{checked_norm_sqr, is_lost_to_underflow};
 use crate::transfer_function::zpk::zpk::Zpk;
 use num_complex::Complex64;
 
@@ -148,9 +148,8 @@ pub(super) fn expand_factored(gain: f64, roots: &[Complex64]) -> Polynomial {
     let mut coeffs = expanded.coeffs().to_vec();
 
     // Compare the actual coefficient to the product. It is too small if it underflowed.
-    //
-    // Note: This also detects a loss of accuracy due to a subnormal intermediate result. A subnormal
-    // coefficient by itself is fine, as long as it is accurate.
+    //  --> Note: This also detects a loss of accuracy due to a subnormal intermediate result. A
+    //      subnormal coefficient by itself is fine, as long as it is accurate.
     if is_lost_to_underflow(coeffs[lowest].abs(), &[(mantissa, exponent)]) {
         coeffs[lowest] = f64::NAN;
     }
@@ -228,7 +227,7 @@ pub(super) fn polynomial_from_roots(roots: &[Complex64]) -> Polynomial {
 /// Factors with real coefficients, as polynomials in `w`. Their error scales include the effect of
 /// rounding the roots. A nonzero coefficient that is lost to underflow is NaN.
 ///
-/// [`FrequencyFactors`]: crate::transfer_function::frequency_factors::FrequencyFactors
+/// [`FrequencyFactors`]: crate::transfer_function::frequency_response::frequency_factors::FrequencyFactors
 pub(super) fn frequency_factors_from_roots(
     roots: &[Complex64],
     order: usize,

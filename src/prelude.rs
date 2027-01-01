@@ -20,6 +20,6 @@
 //! ```
 
 pub use crate::{
-    Complex, Complex64, Polynomial, Rational, TimeDomain, TransferFunction,
-    TransferFunctionBackend, Zpk,
+    Complex, Complex64, DiscretizationMethod, Polynomial, Rational, TimeDomain, TransferFunction,
+    TransferFunctionBackend, Zpk, c2d,
 };
