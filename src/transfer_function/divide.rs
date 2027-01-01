@@ -14,7 +14,7 @@ use num_complex::Complex64;
 ///
 /// # Returns
 ///
-/// Quotient, `num / den`. This is `NaN + NaN·i` if `den` is zero.
+/// Quotient, `num / den`. This is `NaN + NaN·j` if `den` is zero.
 ///
 /// # References
 ///
@@ -59,7 +59,7 @@ mod tests {
     use super::*;
     use numtest::*;
 
-    /// (4 + 2i) / (1 + 3i) = 1 - i and (4 + 2i) / (3 + i) = 1.4 + 0.2i cover both branches. Scaling
+    /// (4 + 2j) / (1 + 3j) = 1 - j and (4 + 2j) / (3 + j) = 1.4 + 0.2j cover both branches. Scaling
     /// both operands must not change the result, even if the squared magnitude is not
     /// representable.
     #[test]

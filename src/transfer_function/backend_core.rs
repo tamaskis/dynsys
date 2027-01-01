@@ -160,7 +160,7 @@ pub trait BackendCore: Sized {
     ///
     /// # Returns
     ///
-    /// Value of the transfer function. If `x` is exactly a pole, this is `∞ + 0i`, or `NaN + NaN·i`
+    /// Value of the transfer function. If `x` is exactly a pole, this is `∞ + 0j`, or `NaN + NaN·j`
     /// if `x` is also a zero or the transfer function is zero everywhere.
     #[doc(hidden)]
     fn eval(&self, x: Complex64, _: Token) -> Complex64;

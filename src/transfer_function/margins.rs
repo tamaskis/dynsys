@@ -364,9 +364,8 @@ where
             hints.extend(self.asymptotic_gain_crossovers());
         }
 
-        // Without the roots, the scan has to find the crossovers that only touch the threshold by
-        // itself.
-        let result = scan.find(kind, &hints, error.is_none());
+        // Find the crossovers.
+        let result = scan.find(kind, &hints);
 
         // Only report the error if the scan could have missed crossovers because of it.
         match error {
@@ -760,6 +759,32 @@ fn expand_scaled(factors: &[FrequencyFactor], variable_exponent: i32) -> (Polyno
     (product, exponent + product_exponent)
 }
 
+/// Scale the variable of a polynomial, and divide the polynomial by a power of two.
+///
+/// Unlike [`scale_polynomial`], coefficients that underflow are not marked as NaN.
+///
+/// # Arguments
+///
+/// * `p` - Polynomial, `p(w)`.
+/// * `variable_exponent` - Exponent of the scaling factor of the variable, `a`.
+/// * `exponent` - Exponent of the magnitude to divide by, `k`.
+///
+/// # Returns
+///
+/// Scaled polynomial, `p(2ᵃv) / 2ᵏ`.
+fn scale_coeffs(p: &Polynomial, variable_exponent: i32, exponent: i32) -> Polynomial {
+    // Combine both scaling factors before applying them, since they can be very large.
+    let coeffs = p
+        .coeffs()
+        .iter()
+        .zip(0..)
+        .map(|(&c, i)| mul_exp2(c, i * variable_exponent - exponent))
+        .collect();
+
+    // Return the result.
+    Polynomial::from_vec(coeffs)
+}
+
 /// Compute the scale of the errors in the coefficients of a product of factors.
 ///
 /// # Arguments
@@ -790,15 +815,7 @@ fn error_scale(factors: &[FrequencyFactor], variable_exponent: i32, exponent: i3
         let scaled = scaled.abs_coeffs();
 
         // The errors have to be scaled by the same amount as the factor.
-        let scaled_error = Polynomial::from_vec(
-            factor
-                .error_scale
-                .coeffs()
-                .iter()
-                .zip(0..)
-                .map(|(&c, i)| mul_exp2(c, i * variable_exponent - factor_exponent))
-                .collect(),
-        );
+        let scaled_error = scale_coeffs(&factor.error_scale, variable_exponent, factor_exponent);
 
         // Product rule, δ(pq) = δp * q + p * δq.
         error = error * &scaled + &magnitude * scaled_error;
@@ -807,57 +824,7 @@ fn error_scale(factors: &[FrequencyFactor], variable_exponent: i32, exponent: i3
     }
 
     // Add both types of errors, and convert them to the final scale of the product.
-    let total = error + magnitude;
-    Polynomial::from_vec(
-        total
-            .coeffs()
-            .iter()
-            .map(|&c| mul_exp2(c, factored_out - exponent))
-            .collect(),
-    )
-}
-
-/// Apply the bilinear transform `z = (1 + w) / (1 - w)` to a polynomial.
-///
-/// See [`FrequencyResponse`] for why this is needed.
-///
-/// # Arguments
-///
-/// * `p` - Polynomial, `p(z)`.
-/// * `order` - Power of `1 - w` to multiply by, `n`. This must be at least the degree of `p`.
-///
-/// # Returns
-///
-/// Polynomial in `w`, `(1 - w)ⁿ * p((1 + w) / (1 - w))`, along with the scale of its errors.
-pub(super) fn bilinear(p: &Polynomial, order: usize) -> FrequencyFactor {
-    // Coefficients of the transformed polynomial.
-    let mut transformed = TrackedCoeffs::zeros(order + 1);
-
-    // Variables to store the roots and sign of the expanded factors.
-    let mut roots: Vec<f64>;
-    let mut sign: f64;
-
-    // Add the contribution of each term, aₖ(1 + w)ᵏ(1 - w)ⁿ⁻ᵏ.
-    for (k, &a) in p.coeffs().iter().enumerate() {
-        // The factors have k roots at -1 and n - k roots at 1.
-        roots = vec![-1.0; k];
-        roots.resize(order, 1.0);
-
-        // Each factor of 1 - w = -(w - 1) contributes a sign change.
-        sign = if (order - k) % 2 == 0 { 1.0 } else { -1.0 };
-
-        // Expand the factors, and add their contribution.
-        for (i, &c) in Polynomial::from_roots(&roots).coeffs().iter().enumerate() {
-            transformed.add(i, sign * a * c);
-        }
-    }
-
-    // The coefficients of p(z) have a relative error on the order of the machine epsilon, so the
-    // errors are proportional to the magnitudes of the terms.
-    FrequencyFactor {
-        polynomial: Polynomial::from_vec(transformed.round()),
-        error_scale: Polynomial::from_vec(transformed.magnitudes),
-    }
+    scale_coeffs(&(error + magnitude), 0, exponent - factored_out)
 }
 
 /// End of the frequency range.
@@ -1152,17 +1119,6 @@ mod tests {
             assert_eq!(phase_margin(&(&rational * gain)), Ok(f64::INFINITY));
             assert_eq!(phase_margin(&(&zpk * gain)), Ok(f64::INFINITY));
         }
-    }
-
-    #[test]
-    fn test_bilinear() {
-        // p(z) = z² - 1 gives (1 + w)² - (1 - w)² = 4w. The other coefficients cancel.
-        let factor = bilinear(&Polynomial::from_descending(&[1.0, 0.0, -1.0]), 2);
-        assert_eq!(factor.polynomial, Polynomial::from_ascending(&[0.0, 4.0]));
-        assert_eq!(
-            factor.error_scale,
-            Polynomial::from_ascending(&[2.0, 4.0, 2.0])
-        );
     }
 
     #[test]
@@ -1463,7 +1419,7 @@ mod tests {
         let g = TransferFunction::from_zpk_discrete(vec![], poles, gain, 0.001).unwrap();
         assert_eq!(phase_margin(&g), Ok(f64::INFINITY));
 
-        // Solve Nθ + ∠(e^(jθ) - a) = π for the first phase crossover by bisection. The
+        // Solve Nθ + ∠(eʲᶿ - a) = π for the first phase crossover by bisection. The
         // magnitude decreases with θ, so that is where the margin is closest to one.
         let factor = |theta: f64| Complex64::cis(theta) - a;
         let delay = 330.0;
@@ -1502,7 +1458,7 @@ mod tests {
         let g = TransferFunction::from_zpk_continuous(zeros, poles, 2.0).unwrap();
         let response = FrequencyResponse::new(&g);
         let scan = FrequencyScan::new(&g, &response.factors);
-        assert!(scan.find(Crossover::Gain, &[], true).crossovers.is_empty());
+        assert_eq!(scan.find(Crossover::Gain, &[]).crossovers.len(), 1);
 
         // NaN coefficients cannot be solved for, which is what an overflow leads to.
         let p = Polynomial::constant(f64::NAN);
@@ -1512,6 +1468,39 @@ mod tests {
         // Note: The magnitude is flat around its maximum, so the frequency (and with it the phase)
         // can only be determined to about √ε.
         assert!((result.crossovers[0].value - 1.0).norm() < 1e-7);
+    }
+
+    /// The roots of the expanded polynomial are too inaccurate for high orders to be used as hints,
+    /// even though solving for them does not fail. This used to give an infinite phase margin.
+    #[test]
+    fn test_phase_margin_touching_high_order() {
+        for m in [1_u8, 14, 16, 20, 30] {
+            // The magnitude of 2ᵐsᵐ / (s + 1)²ᵐ is (2ω / (1 + ω²))ᵐ, which has a maximum of 1 at
+            // ω = 1, where the phase is 0°.
+            let n = usize::from(m);
+            let (zeros, poles) = (vec![c(0.0, 0.0); n], vec![c(-1.0, 0.0); 2 * n]);
+            let gain = f64::from(m).exp2();
+            let g = TransferFunction::from_zpk_continuous(zeros, poles, gain).unwrap();
+            assert_equal_to_decimal!(phase_margin(&g).unwrap().abs(), PI, 5);
+
+            // Note: For m = 30, the rounding errors of the expanded coefficients change the magnitude
+            // by about 1e-5, so they do not determine whether it reaches 1.
+            if m <= 20 {
+                let margin = phase_margin(&g.to_rational().unwrap()).unwrap();
+                assert_equal_to_decimal!(margin.abs(), PI, 3);
+            }
+
+            // Multiplying by ((s - 1) / (s + 1))² adds 180° at ω = 1, so the response passes
+            // through -1.
+            let all_pass = TransferFunction::from_zpk_continuous(
+                vec![c(1.0, 0.0); 2],
+                vec![c(-1.0, 0.0); 2],
+                1.0,
+            );
+            let g = g * all_pass.unwrap();
+            assert_equal_to_decimal!(phase_margin(&g).unwrap(), 0.0, 5);
+            assert_equal_to_decimal!(gain_margin(&g).unwrap(), 1.0, 12);
+        }
     }
 
     /// The scan relies on the zeros and poles, so it is not conclusive if they are completely wrong.

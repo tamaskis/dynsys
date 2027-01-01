@@ -1,5 +1,7 @@
 // Module declarations.
 pub(crate) mod backend_core;
+mod bilinear;
+mod compare_roots;
 mod display;
 pub(crate) mod divide;
 mod exponent_of;

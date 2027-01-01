@@ -333,7 +333,7 @@ where
     ///
     /// # Returns
     ///
-    /// Value of the transfer function. If `x` is exactly a pole, this is `∞ + 0i`, or `NaN + NaN·i`
+    /// Value of the transfer function. If `x` is exactly a pole, this is `∞ + 0j`, or `NaN + NaN·j`
     /// if `x` is also a zero or the transfer function is zero everywhere.
     ///
     /// # Example
@@ -819,7 +819,7 @@ where
     /// * [`TransferFunctionError::NonFinite`] if the resulting transfer function, or a polynomial
     ///   needed to compute it, has non-finite values.
     /// * [`TransferFunctionError::NoConvergence`] if the closed-loop poles have to be solved for,
-    ///   but the solver does not converge. This never happens for
+    ///   but the solver does not converge to accurate poles. This never happens for
     ///   [`Rational`](crate::Rational).
     ///
     /// # Panics
@@ -882,6 +882,7 @@ fn to_db(magnitude: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::j;
     use crate::transfer_function::rational::rational::Rational;
     use numtest::*;
     use std::f64::consts::PI;
@@ -909,11 +910,11 @@ mod tests {
         assert_eq!(g.is_stable(), Ok(true));
         assert_equal_to_decimal!(g.dc_gain(), 6.0, 14);
 
-        // G(i) = 2(3 + i) / (1 + i) = 4 - 2i
+        // G(j) = 2(3 + j) / (1 + j) = 4 - 2j
         let response = g.frequency_response(1.0);
         assert!((response - Complex64::new(4.0, -2.0)).norm() < 1e-14);
 
-        // |G(i)| = √20 and ∠G(i) = atan2(-2, 4)
+        // |G(j)| = √20 and ∠G(j) = atan2(-2, 4)
         assert_equal_to_decimal!(g.magnitude(1.0), 20.0_f64.sqrt(), 14);
         assert_equal_to_decimal!(g.magnitude_db(1.0), 10.0 * 20.0_f64.log10(), 13);
         assert_equal_to_decimal!(g.phase_rad(1.0), (-0.5_f64).atan(), 15);
@@ -983,7 +984,6 @@ mod tests {
     fn test_magnitude_on_pole() {
         let origin = Complex64::new(0.0, 0.0);
         let one = Complex64::new(1.0, 0.0);
-        let i = Complex64::new(0.0, 1.0);
         let sample_time = 0.1;
 
         // 1 / s, 1 / (z - 1), and -2 / (s² + 1), with the frequency of a pole.
@@ -997,7 +997,7 @@ mod tests {
                 0.0,
             ),
             (
-                TransferFunction::from_zpk_continuous(vec![], vec![i, -i], -2.0).unwrap(),
+                TransferFunction::from_zpk_continuous(vec![], vec![j, -j], -2.0).unwrap(),
                 1.0,
             ),
         ];

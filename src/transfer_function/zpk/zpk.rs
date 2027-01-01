@@ -1,10 +1,10 @@
 use crate::transfer_function::backend_core::BackendCore;
-use crate::transfer_function::divide::divide;
 use crate::transfer_function::frequency_factors::{FrequencyFactor, FrequencyFactors};
 use crate::transfer_function::mul_exp2::{mul_exp2, mul_exp2_complex};
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
 use crate::transfer_function::rescale::{rescale, rescale_real};
+use crate::transfer_function::scaled_complex::ScaledComplex;
 use crate::transfer_function::time_domain::TimeDomain;
 use crate::transfer_function::token::Token;
 use crate::transfer_function::transfer_function::TransferFunction;
@@ -56,12 +56,12 @@ const CONJUGATE_RTOL: f64 = 1e-12;
 /// ```
 /// use numtest::*;
 ///
-/// use dynsys::{Complex64, TransferFunction, Zpk};
+/// use dynsys::{Complex64, TransferFunction, Zpk, j};
 ///
-/// // G(s) = 10(s + 1) / ((s + 1 - 2i)(s + 1 + 2i))
+/// // G(s) = 10(s + 1) / ((s + 1 - 2j)(s + 1 + 2j))
 /// let g: TransferFunction<Zpk> = TransferFunction::from_zpk_continuous(
 ///     vec![Complex64::new(-1.0, 0.0)],
-///     vec![Complex64::new(-1.0, 2.0), Complex64::new(-1.0, -2.0)],
+///     vec![-1.0 + 2.0 * j, -1.0 - 2.0 * j],
 ///     10.0,
 /// )?;
 ///
@@ -521,27 +521,20 @@ impl BackendCore for Zpk {
 
         // Keep track of the exponent separately, since the intermediate results can overflow or
         // underflow even if the final result does not.
-        let (mut mantissa, mut exponent) = rescale(Complex64::new(self.gain, 0.0));
-
-        // Variable to store the change of the exponent.
-        let mut shift: i32;
+        let mut value = ScaledComplex::new(Complex64::new(self.gain, 0.0));
 
         // Include the zeros.
         for zero in &self.zeros {
-            let (factor, factor_exponent) = rescale(x - zero);
-            (mantissa, shift) = rescale(mantissa * factor);
-            exponent += factor_exponent + shift;
+            value = value * ScaledComplex::new(x - zero);
         }
 
         // Include the poles.
         for pole in &self.poles {
-            let (factor, factor_exponent) = rescale(x - pole);
-            (mantissa, shift) = rescale(divide(mantissa, factor));
-            exponent += shift - factor_exponent;
+            value = value / ScaledComplex::new(x - pole);
         }
 
         // Return the result.
-        mul_exp2_complex(mantissa, exponent)
+        value.relative_to(0)
     }
 
     fn dc_gain(&self, _: Token) -> f64 {
@@ -635,7 +628,7 @@ impl BackendCore for Zpk {
 /// # Note
 ///
 /// A real root that was computed in complex arithmetic often has a tiny imaginary part. For example,
-/// `e^(jπ)` is `-1 + 1.2e-16i` in floating-point arithmetic. Such a root is its own conjugate to
+/// `e^(jπ)` is `-1 + 1.2e-16j` in floating-point arithmetic. Such a root is its own conjugate to
 /// within the tolerance, so if it does not match any other root, its imaginary part is set to zero.
 fn pair_conjugates(roots: &mut [Complex64]) -> bool {
     // Flags for the roots that have already been matched.
@@ -652,6 +645,11 @@ fn pair_conjugates(roots: &mut [Complex64]) -> bool {
             continue;
         }
 
+        // Conjugate of the root. Its magnitude is factored out if it is extreme, since the norms
+        // below could otherwise overflow, in which case any candidate would be close enough.
+        let (conjugate, exponent) = rescale(root.conj());
+        let distance = |other: Complex64| (mul_exp2_complex(other, -exponent) - conjugate).norm();
+
         // Find the closest match for the conjugate.
         //
         // Note: Only consider roots on the other side of the real axis. If the imaginary part is
@@ -662,11 +660,11 @@ fn pair_conjugates(roots: &mut [Complex64]) -> bool {
         };
         let closest = (i + 1..roots.len())
             .filter(|&j| !is_paired[j] && is_candidate(roots[j]))
-            .map(|j| (j, (roots[j] - root.conj()).norm()))
+            .map(|j| (j, distance(roots[j])))
             .min_by(|a, b| a.1.total_cmp(&b.1));
 
         // The match must be close enough.
-        let Some((j, _)) = closest.filter(|(_, d)| *d <= CONJUGATE_RTOL * root.norm()) else {
+        let Some((j, _)) = closest.filter(|(_, d)| *d <= CONJUGATE_RTOL * conjugate.norm()) else {
             // Without a match, the root can only be real. The distance to its own conjugate is
             // 2|Im(r)|, which has to be within the same tolerance.
             //
@@ -757,6 +755,20 @@ mod tests {
         let g = zpk(&[], &poles, 1.0);
         assert_eq!(g.poles_ref()[0], g.poles_ref()[1].conj());
         assert!((g.poles_ref()[0] - poles[0]).norm() < 1e-15);
+    }
+
+    /// The norm of a root can overflow even if the root itself is finite. Any two such roots used to
+    /// be accepted as a conjugate pair.
+    #[test]
+    fn test_new_huge_conjugates() {
+        let p = c(1.5e308, 1.5e308);
+        assert_eq!(
+            TransferFunction::from_zpk_continuous(vec![], vec![p, c(-1.0, -1.5e308)], 1.0),
+            Err(TransferFunctionError::UnpairedComplexRoot)
+        );
+
+        // Actual conjugates are still accepted.
+        assert_eq!(zpk(&[], &[p, p.conj()], 1.0).poles_ref(), [p, p.conj()]);
     }
 
     #[test]
@@ -974,7 +986,7 @@ mod tests {
 
     #[test]
     fn test_eval() {
-        // G(s) = 2(s + 3) / (s² + 2s + 5) at s = i is (6 + 2i) / (4 + 2i) = 1.4 - 0.2i
+        // G(s) = 2(s + 3) / (s² + 2s + 5) at s = j is (6 + 2j) / (4 + 2j) = 1.4 - 0.2j
         let g = zpk(&[c(-3.0, 0.0)], &[c(-1.0, 2.0), c(-1.0, -2.0)], 2.0);
         let expected = c(1.4, -0.2);
         assert!((g.eval(c(0.0, 1.0)) - expected).norm() < 1e-15);

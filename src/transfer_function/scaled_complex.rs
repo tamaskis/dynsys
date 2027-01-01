@@ -1,7 +1,8 @@
+use crate::transfer_function::divide::divide;
 use crate::transfer_function::mul_exp2::mul_exp2_complex;
 use crate::transfer_function::rescale::rescale;
 use num_complex::Complex64;
-use std::ops::{Add, Mul};
+use std::ops::{Add, Div, Mul};
 
 /// Complex number, `m * 2ᵏ`, whose exponent is kept separate so that long products cannot overflow
 /// or underflow.
@@ -55,6 +56,18 @@ impl Mul for ScaledComplex {
     }
 }
 
+impl Div for ScaledComplex {
+    type Output = Self;
+
+    fn div(self, rhs: Self) -> Self {
+        let quotient = Self::new(divide(self.mantissa, rhs.mantissa));
+        Self {
+            mantissa: quotient.mantissa,
+            exponent: self.exponent - rhs.exponent + quotient.exponent,
+        }
+    }
+}
+
 /// The exponent of the sum is the larger of the exponents of the nonzero terms.
 impl Add for ScaledComplex {
     type Output = Self;
@@ -89,6 +102,17 @@ mod tests {
             .into_iter()
             .map(ScaledComplex::new)
             .fold(ScaledComplex::new(Complex64::ONE), |acc, z| acc * z);
+        assert!((product.relative_to(0) - 1.0).norm() < 1e-14);
+    }
+
+    #[test]
+    fn test_scaled_complex_quotient() {
+        // 1 / (1e-200j)³ * (1e-200j)³ = 1, even though the intermediate results are not
+        // representable.
+        let (one, small) = (Complex64::ONE, Complex64::new(0.0, 1e-200));
+        let (one, small) = (ScaledComplex::new(one), ScaledComplex::new(small));
+        let quotient = one / small / small / small;
+        let product = quotient * small * small * small;
         assert!((product.relative_to(0) - 1.0).norm() < 1e-14);
     }
 
