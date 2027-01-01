@@ -401,13 +401,13 @@ impl Polynomial {
     /// # Example
     ///
     /// ```
-    /// use dynsys::{Complex64, Polynomial};
+    /// use dynsys::{Complex64, Polynomial, j};
     ///
     /// // p(x) = x² + 1 has a root at the imaginary unit.
     /// let p = Polynomial::from_descending(&[1.0, 0.0, 1.0]);
     ///
-    /// // Evaluate the polynomial at i.
-    /// assert_eq!(p.eval_complex(Complex64::new(0.0, 1.0)), Complex64::new(0.0, 0.0));
+    /// // Evaluate the polynomial at j.
+    /// assert_eq!(p.eval_complex(j), Complex64::new(0.0, 0.0));
     /// ```
     #[must_use]
     pub fn eval_complex(&self, z: Complex64) -> Complex64 {
@@ -633,7 +633,7 @@ mod tests {
 
     #[test]
     fn test_eval_complex_reversed() {
-        // p(z) = 2z² + 3z + 4 at z = 2i is -4 + 6i, and dividing by z² = -4 gives 1 - 1.5i.
+        // p(z) = 2z² + 3z + 4 at z = 2j is -4 + 6j, and dividing by z² = -4 gives 1 - 1.5j.
         let p = Polynomial::from_descending(&[2.0, 3.0, 4.0]);
         assert_eq!(
             p.eval_complex_reversed(Complex64::new(0.0, -0.5)),
@@ -653,7 +653,7 @@ mod tests {
 
     #[test]
     fn test_eval_complex() {
-        // (1 + 2i)² + 3(1 + 2i) + 2 = 2 + 10i
+        // (1 + 2j)² + 3(1 + 2j) + 2 = 2 + 10j
         let p = Polynomial::from_descending(&[1.0, 3.0, 2.0]);
         assert_eq!(
             p.eval_complex(Complex64::new(1.0, 2.0)),

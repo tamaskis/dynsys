@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+1. Fixed `Zpk` addition duplicating shared poles that are in a different order.
+1. Fixed `Zpk` feedback and addition returning wrong poles or zeros for very high orders. `Zpk` feedback now returns `TransferFunctionError::NoConvergence`, and addition panics, if the roots are still inaccurate.
+1. Fixed the phase margin being infinite for some high-order systems whose magnitude only touches 1.
+1. Fixed `Rational` transfer functions evaluating to NaN at infinite frequency if they are improper.
+1. Fixed `Polynomial::roots` returning `RootsError::NonFinite` for some polynomials with small roots.
+1. Fixed huge complex zeros and poles being accepted as conjugate pairs even if they do not match.
+
 ## 0.1.2
 
 1. Added `TransferFunction`, whose representation is selected at compile time using the `Rational` and `Zpk` backends. Both representations support series, parallel, and feedback connections. The sealed `TransferFunctionBackend` trait can be used to write functions that accept either of them.

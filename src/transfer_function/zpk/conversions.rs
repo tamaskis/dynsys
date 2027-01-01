@@ -159,6 +159,24 @@ pub(super) fn expand_factored(gain: f64, roots: &[Complex64]) -> Polynomial {
     Polynomial::from_vec(coeffs)
 }
 
+/// Construct the monic real polynomial with the specified root (and its conjugate, if any).
+///
+/// # Arguments
+///
+/// * `root` - Root, `r`.
+///
+/// # Returns
+///
+/// `x - r` for a real root, and `(x - r)(x - r*)` for a complex one. If the constant term is lost
+/// to underflow, it is NaN (see [`expand_factored`]).
+pub(super) fn real_factor(root: Complex64) -> Polynomial {
+    if root.im == 0.0 {
+        expand_factored(1.0, &[root])
+    } else {
+        expand_factored(1.0, &[root, root.conj()])
+    }
+}
+
 /// Construct the monic polynomial with the specified roots.
 ///
 /// # Arguments
@@ -228,11 +246,7 @@ pub(super) fn frequency_factors_from_roots(
             .map(|&root| {
                 // Note: The constant term is NaN if it underflows, so that it is reported by the
                 // root finder. It would otherwise look like there is a root at zero.
-                FrequencyFactor::from_accurate(if root.im == 0.0 {
-                    expand_factored(1.0, &[root])
-                } else {
-                    expand_factored(1.0, &[root, root.conj()])
-                })
+                FrequencyFactor::from_accurate(real_factor(root))
             })
             .collect(),
 

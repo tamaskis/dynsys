@@ -1,5 +1,5 @@
 use crate::transfer_function::exponent_of::exponent_of;
-use crate::transfer_function::mul_exp2::mul_exp2;
+use crate::transfer_function::mul_exp2::mul_exp2_complex;
 use num_complex::Complex64;
 
 /// Factor a power of two out of a complex number whose magnitude is extremely large or small.
@@ -29,7 +29,7 @@ pub(super) fn rescale(z: Complex64) -> (Complex64, i32) {
 
     // Factor out the magnitude. This does not introduce any rounding errors.
     let exponent = exponent_of(size);
-    let mantissa = Complex64::new(mul_exp2(z.re, -exponent), mul_exp2(z.im, -exponent));
+    let mantissa = mul_exp2_complex(z, -exponent);
     (mantissa, exponent)
 }
 
@@ -51,6 +51,7 @@ pub(super) fn rescale_real(x: f64) -> (f64, i32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::transfer_function::mul_exp2::mul_exp2;
 
     #[test]
     fn test_rescale() {

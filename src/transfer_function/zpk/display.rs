@@ -1,8 +1,7 @@
 use crate::transfer_function::polynomial::display::{
     format_exponent, format_number, format_polynomial,
 };
-use crate::transfer_function::polynomial::polynomial::Polynomial;
-use crate::transfer_function::zpk::conversions::expand_factored;
+use crate::transfer_function::zpk::conversions::real_factor;
 use num_complex::Complex64;
 
 /// Format a product of a gain and the factors of a monic polynomial.
@@ -42,17 +41,6 @@ pub(super) fn format_factored(
         return format_number(gain, precision);
     }
 
-    // Real polynomial with the specified root (and its conjugate, if any).
-    //
-    // Note: The constant term is NaN if it underflows. Leaving it out would show a root at zero.
-    let factor = |root: Complex64| -> Polynomial {
-        if root.im == 0.0 {
-            expand_factored(1.0, &[root])
-        } else {
-            expand_factored(1.0, &[root, root.conj()])
-        }
-    };
-
     // Check if the gain can be left out.
     #[allow(clippy::float_cmp)] // Only a gain of exactly ±1 can be left out.
     let (is_one, is_minus_one) = (gain == 1.0, gain == -1.0);
@@ -61,7 +49,7 @@ pub(super) fn format_factored(
     if let [(root, 1)] = distinct[..]
         && is_one
     {
-        return format_polynomial(&factor(root), variable, precision);
+        return format_polynomial(&real_factor(root), variable, precision);
     }
 
     // Leave out a gain of one.
@@ -74,12 +62,14 @@ pub(super) fn format_factored(
     };
 
     // Add each factor. A root at zero does not need parentheses.
+    //
+    // Note: The constant term is NaN if it underflows. Leaving it out would show a root at zero.
     for (root, multiplicity) in distinct {
         if root == Complex64::ZERO {
             result.push_str(variable);
         } else {
             result.push('(');
-            result.push_str(&format_polynomial(&factor(root), variable, precision));
+            result.push_str(&format_polynomial(&real_factor(root), variable, precision));
             result.push(')');
         }
         result.push_str(&format_exponent(multiplicity));

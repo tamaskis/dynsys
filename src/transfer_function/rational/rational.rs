@@ -1,15 +1,15 @@
 use crate::transfer_function::backend_core::BackendCore;
+use crate::transfer_function::bilinear::bilinear;
 use crate::transfer_function::divide::divide;
 use crate::transfer_function::exponent_of::exponent_of;
 use crate::transfer_function::frequency_factors::{FrequencyFactor, FrequencyFactors};
-use crate::transfer_function::margins::bilinear;
 use crate::transfer_function::mul_exp2::mul_exp2_complex;
 use crate::transfer_function::polynomial::display::format_polynomial;
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
 use crate::transfer_function::rational::operations::{feedback, parallel, scale, series};
-use crate::transfer_function::rescale::rescale;
 use crate::transfer_function::scaled_coeffs::{max_term_exponent, scaled_coeffs_descending};
+use crate::transfer_function::scaled_complex::ScaledComplex;
 use crate::transfer_function::time_domain::TimeDomain;
 use crate::transfer_function::token::Token;
 use crate::transfer_function::tracked_coeffs::is_rounding_noise;
@@ -18,6 +18,7 @@ use crate::transfer_function::transfer_function_backend::TransferFunctionBackend
 use crate::transfer_function::transfer_function_error::TransferFunctionError;
 use crate::transfer_function::underflow::{checked_quotient, lowest_coeff};
 use num_complex::Complex64;
+use std::cmp::Ordering;
 
 /// Magnitude of a polynomial below which its value can be inaccurate because of underflow.
 const UNDERFLOW_THRESHOLD: f64 = f64::MIN_POSITIVE / f64::EPSILON;
@@ -194,7 +195,7 @@ impl Rational {
         let y = divide(Complex64::ONE, x);
 
         // N(x) / xᵐ and D(x) / xⁿ.
-        let (mut num, mut exponent) = rescale(self.num.eval_complex_reversed(y));
+        let mut num = ScaledComplex::new(self.num.eval_complex_reversed(y));
         let den = self.den.eval_complex_reversed(y);
 
         // Number of coefficients, which exceeds the degree by one (this cancels out below).
@@ -208,19 +209,16 @@ impl Rational {
         // of them. Otherwise, the product could overflow or underflow even if dividing it by the
         // denominator would bring it back into range. An overflow would also not simply give an
         // infinite result, since multiplying complex numbers with infinite parts gives NaN.
-        let (x_mantissa, x_exponent) = rescale(x);
-        let mut shift: i32;
+        let x = ScaledComplex::new(x);
         for _ in num_len..den_len {
-            (num, shift) = rescale(divide(num, x_mantissa));
-            exponent += shift - x_exponent;
+            num = num / x;
         }
         for _ in den_len..num_len {
-            (num, shift) = rescale(num * x_mantissa);
-            exponent += shift + x_exponent;
+            num = num * x;
         }
 
         // Return the result.
-        (num, den, exponent)
+        (num.mantissa, den, num.exponent)
     }
 
     /// Evaluate the numerator and denominator at the point that corresponds to zero frequency,
@@ -521,6 +519,22 @@ impl BackendCore for Rational {
     }
 
     fn eval(&self, x: Complex64, _: Token) -> Complex64 {
+        // At infinity, only the leading terms matter, and the denominator is monic.
+        //
+        // Note: This has to be handled separately, since multiplying complex numbers with infinite
+        // parts gives NaN.
+        if x.is_infinite() {
+            let limit = match (
+                self.num.leading_coeff(),
+                self.num.degree().cmp(&self.den.degree()),
+            ) {
+                (None, _) | (_, Ordering::Less) => 0.0,
+                (Some(leading), Ordering::Equal) => leading,
+                (_, Ordering::Greater) => f64::INFINITY,
+            };
+            return Complex64::new(limit, 0.0);
+        }
+
         // Evaluate the numerator and denominator.
         //
         // Note: At zero frequency, this has to detect poles in the same way as the DC gain.
@@ -772,10 +786,26 @@ mod tests {
 
     #[test]
     fn test_eval() {
-        // G(1 + i) = 1 / (2 + i) = 0.4 - 0.2i
+        // G(1 + j) = 1 / (2 + j) = 0.4 - 0.2j
         let result = tf(&[1.0], &[1.0, 1.0]).eval(Complex64::new(1.0, 1.0));
         assert_equal_to_decimal!(result.re, 0.4, 15);
         assert_equal_to_decimal!(result.im, -0.2, 15);
+    }
+
+    /// The limit at infinite frequency only depends on the leading terms. It used to be NaN for
+    /// improper transfer functions.
+    #[test]
+    fn test_eval_infinite_frequency() {
+        for (g, expected) in [
+            (tf(&[1.0, 0.0], &[1.0]), f64::INFINITY),
+            (tf(&[-2.0, 0.0, 1.0], &[1.0, 1.0]), f64::INFINITY),
+            (tf(&[6.0, 1.0], &[2.0, 1.0]), 3.0),
+            (tf(&[1.0], &[1.0, 1.0]), 0.0),
+            (tf(&[], &[1.0]), 0.0),
+        ] {
+            let response = g.frequency_response(f64::INFINITY);
+            assert_eq!(response, Complex64::new(expected, 0.0));
+        }
     }
 
     /// The squared magnitude of the denominator overflows or underflows here, but the result does

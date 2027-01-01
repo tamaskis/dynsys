@@ -1,3 +1,4 @@
+use crate::transfer_function::compare_roots::compare_roots;
 use crate::transfer_function::frequency_factors::FrequencyFactors;
 use crate::transfer_function::frequency_sample::FrequencySample;
 use crate::transfer_function::polynomial::roots_error::RootsError;
@@ -179,7 +180,7 @@ impl<'a> FrequencyScan<'a> {
         // Combine repeated roots. A root at z = -1 is infinite in terms of w, where it does not
         // affect the phase.
         all.retain(|root| root.is_finite());
-        all.sort_by(|a, b| a.re.total_cmp(&b.re).then(a.im.total_cmp(&b.im)));
+        all.sort_by(compare_roots);
         let mut roots: Vec<(Complex64, f64)> = Vec::new();
         for root in all {
             match roots.last_mut() {
@@ -203,14 +204,12 @@ impl<'a> FrequencyScan<'a> {
     /// * `kind` - Type of crossover to find.
     /// * `hints` - Approximate frequencies, `ν`, of crossovers. These help to find crossovers that
     ///   are very close together or that only touch the threshold, but they do not have to be
-    ///   accurate.
-    /// * `has_all_hints` - Whether `hints` includes an approximation of every crossover. If this is
-    ///   `false`, the local minima of the distance to the threshold are used as additional hints.
+    ///   accurate or complete.
     ///
     /// # Returns
     ///
     /// Crossovers.
-    pub(super) fn find(&self, kind: Crossover, hints: &[f64], has_all_hints: bool) -> ScanResult {
+    pub(super) fn find(&self, kind: Crossover, hints: &[f64]) -> ScanResult {
         // Evaluate the frequency response over the entire frequency range.
         let mut samples: Vec<FrequencySample> = self
             .grid(hints)
@@ -238,7 +237,7 @@ impl<'a> FrequencyScan<'a> {
         }
 
         // There can also be two crossovers around a local minimum of the distance to zero.
-        let mut touching = hints.to_vec();
+        let mut touching: Vec<(f64, f64)> = hints.iter().map(|&nu| (nu, TOUCHING_TOL)).collect();
         for triple in samples.windows(3) {
             match self.search_local_minimum(kind, triple) {
                 Some(LocalMinimum::OppositeSign(between)) => {
@@ -246,17 +245,22 @@ impl<'a> FrequencyScan<'a> {
                     crossovers.extend(self.bisect(kind, between, triple[2]));
                 }
 
-                // The residual could touch zero here, which the hints would normally tell.
-                Some(LocalMinimum::Closest(closest)) if !has_all_hints => touching.push(closest.nu),
-                _ => {}
+                // The residual could touch zero here. The hints do not always tell, since the
+                // expanded polynomials are inaccurate for high orders.
+                //
+                // Note: Unlike a hint, this is the actual minimum, so the tolerance only has to
+                // account for rounding errors.
+                Some(LocalMinimum::Closest(closest)) => touching.push((closest.nu, NEGLIGIBLE_TOL)),
+                None => {}
             }
         }
 
-        // The sign does not change where the residual only touches zero, so rely on the hints.
-        for &nu in touching.iter().filter(|&&nu| is_valid_frequency(nu)) {
+        // The sign does not change where the residual only touches zero, so check the hints and
+        // the local minima.
+        for &(nu, tol) in touching.iter().filter(|(nu, _)| is_valid_frequency(*nu)) {
             let sample = self.factors.sample(nu);
             let is_touching = sample.error <= TOUCHING_MAX_ERROR
-                && kind.residual(&sample).abs() <= TOUCHING_TOL + sample.error
+                && kind.residual(&sample).abs() <= tol + sample.error
                 && kind.is_on_correct_side(&sample);
             let is_known = crossovers
                 .iter()

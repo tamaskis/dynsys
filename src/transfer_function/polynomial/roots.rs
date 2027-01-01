@@ -1,7 +1,8 @@
-use crate::transfer_function::exponent_of::exponent_of;
-use crate::transfer_function::mul_exp2::mul_exp2_complex;
+use crate::transfer_function::exponent_of::{exponent_of, to_exponent};
+use crate::transfer_function::mul_exp2::{mul_exp2, mul_exp2_complex};
 use crate::transfer_function::polynomial::polynomial::Polynomial;
 use crate::transfer_function::polynomial::roots_error::RootsError;
+use crate::transfer_function::rescale::rescale_real;
 use crate::transfer_function::scaled_coeffs::{max_term_exponent, scaled_coeffs_descending};
 use faer::Mat;
 use num_complex::Complex64;
@@ -36,8 +37,8 @@ impl Polynomial {
     /// # Errors
     ///
     /// * [`RootsError::ZeroPolynomial`] if this is the zero polynomial.
-    /// * [`RootsError::NonFinite`] if the (normalized) coefficients or the sum of their magnitudes
-    ///   are not finite.
+    /// * [`RootsError::NonFinite`] if the (normalized) coefficients, the sum of their magnitudes, or
+    ///   the roots are not finite.
     /// * [`RootsError::NoConvergence`] if the eigenvalue solver does not converge, or if the roots that
     ///   it converges to do not even approximately satisfy the polynomial. The latter can happen if
     ///   the roots differ by many orders of magnitude (typically more than 20).
@@ -46,7 +47,7 @@ impl Polynomial {
     ///
     /// Repeated roots are very sensitive to floating-point error. A root repeated `m` times is
     /// typically computed as a cluster of `m` distinct roots with a relative error on the order of
-    /// `ε^(1/m)`, where `ε` is the machine epsilon.
+    /// `ε¹ᐟᵐ`, where `ε` is the machine epsilon.
     ///
     /// Roots can also be inaccurate if the coefficients differ by many orders of magnitude without
     /// the roots all being well separated. This is only an error if they are completely wrong.
@@ -56,7 +57,7 @@ impl Polynomial {
     /// ```
     /// use dynsys::Polynomial;
     ///
-    /// // p(x) = x² + 2x + 5 has roots at -1 ± 2i.
+    /// // p(x) = x² + 2x + 5 has roots at -1 ± 2j.
     /// let p = Polynomial::from_descending(&[1.0, 2.0, 5.0]);
     /// for root in p.roots()? {
     ///     assert!((root.re + 1.0).abs() < 1e-12);
@@ -118,16 +119,27 @@ impl Polynomial {
         // the accuracy when the coefficients have very different magnitudes. Rounding α to a power
         // of two means that the scaling doesn't introduce any rounding errors.
         #[allow(clippy::cast_precision_loss)]
-        let scale = ((coeffs[0].abs().log2() - coeffs[n].abs().log2()) / n as f64)
-            .round()
-            .exp2();
+        let log2_scale = ((coeffs[0].abs().log2() - coeffs[n].abs().log2()) / n as f64).round();
+        let scale = log2_scale.exp2();
 
-        // Coefficients of the monic polynomial in y.
+        // The scale is not finite if the first or last coefficient is not. Otherwise, the roots are
+        // too large or too small to be represented if the scale is.
+        if !scale.is_normal() {
+            return Err(RootsError::NonFinite);
+        }
+        let scale_exponent = to_exponent(log2_scale);
+
+        // Coefficients of the monic polynomial in y, (cᵢ / cₙ) * αⁱ⁻ⁿ.
+        //
+        // Note: Both the ratio and the power of α can overflow or underflow even if their product
+        // does not, so combine all of the exponents before applying them.
         let mut scaled = vec![0.0; n];
-        let mut factor = 1.0;
+        let (leading, leading_exponent) = rescale_real(coeffs[n]);
+        let mut factor_exponent = -leading_exponent;
         for i in (0..n).rev() {
-            factor /= scale;
-            scaled[i] = coeffs[i] / coeffs[n] * factor;
+            factor_exponent -= scale_exponent;
+            let (c, c_exponent) = rescale_real(coeffs[i]);
+            scaled[i] = mul_exp2(c / leading, c_exponent + factor_exponent);
         }
 
         // The eigenvalue solver requires finite values. Balancing also requires the norms of the
@@ -135,7 +147,7 @@ impl Polynomial {
         // check the sum instead of the individual coefficients (it is not finite if any of them
         // are not finite).
         let norm: f64 = scaled.iter().map(|c| c.abs()).sum();
-        if !(scale.is_finite() && norm.is_finite()) {
+        if !norm.is_finite() {
             return Err(RootsError::NonFinite);
         }
 
@@ -197,6 +209,13 @@ impl Polynomial {
                 .iter()
                 .map(|y| Complex64::new(y.re * scale, y.im * scale)),
         );
+
+        // A root can be too large to be represented even if all of the coefficients are finite.
+        if !roots.iter().all(|root| root.is_finite()) {
+            return Err(RootsError::NonFinite);
+        }
+
+        // Return the result.
         Ok((roots, best_error))
     }
 }
@@ -429,7 +448,7 @@ mod tests {
         let coeffs: Vec<f64> = p.coeffs().iter().rev().copied().collect();
         check_roots(&coeffs, &expected, 1e-12);
 
-        // Complex pairs at (-3 ± 4i)a for a = 1e-4, 1e-3, ..., 1e6.
+        // Complex pairs at (-3 ± 4j)a for a = 1e-4, 1e-3, ..., 1e6.
         let mut p = Polynomial::one();
         let mut expected = Vec::new();
         for k in -4..=6 {
@@ -445,7 +464,7 @@ mod tests {
     /// have to be solved for without it.
     #[test]
     fn test_roots_balancing_inaccurate() {
-        // The small root used to be computed as exactly zero. The others are ±√1e11i, with a real
+        // The small root used to be computed as exactly zero. The others are ±√1e11j, with a real
         // part of -(1e-15 - 1e-26) / 2 that is lost to rounding errors.
         let omega = 1e11_f64.sqrt();
         check_roots(
@@ -535,6 +554,30 @@ mod tests {
             &[1.0, 6e6, 11e12, 6e18],
             &[(-1e6, 0.0), (-2e6, 0.0), (-3e6, 0.0)],
             1e-13,
+        );
+    }
+
+    /// The powers of the scaling factor overflow here, but the scaled coefficients do not.
+    #[test]
+    fn test_roots_small() {
+        // The roots of x⁹ + 3e-308 are evenly spaced around a circle.
+        let p = Polynomial::from_descending(&[1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 3e-308]);
+        let roots = p.roots().unwrap();
+        assert_eq!(roots.len(), 9);
+        for root in roots {
+            assert!((root.norm() / 3e-308_f64.powf(1.0 / 9.0) - 1.0).abs() < 1e-13);
+        }
+
+        // The ratio of the coefficients overflows, but the roots, ±1e200j, do not.
+        check_roots(&[1e-200, 0.0, 1e200], &[(0.0, 1e200), (0.0, -1e200)], 1e-13);
+    }
+
+    /// One of the roots of `1e-300x² + 1e10x + 1` is about `-1e310`.
+    #[test]
+    fn test_roots_overflow() {
+        assert_eq!(
+            Polynomial::from_descending(&[1e-300, 1e10, 1.0]).roots(),
+            Err(RootsError::NonFinite)
         );
     }
 
